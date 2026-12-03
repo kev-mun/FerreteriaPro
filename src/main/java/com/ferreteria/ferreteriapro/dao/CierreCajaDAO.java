@@ -173,6 +173,10 @@ public class CierreCajaDAO {
     public void abrirTurno(double baseInicial) throws SQLException {
         CierreCaja existente = obtenerTurnoAbierto();
         if (existente != null) {
+            String hoy = java.time.LocalDate.now().toString();
+            if (existente.getFecha() != null && !existente.getFecha().startsWith(hoy)) {
+                throw new SQLException("Existe un turno abierto pendiente de cierre de la fecha: " + existente.getFecha());
+            }
             return; // Ya hay turno abierto para hoy, no duplicar
         }
 
@@ -217,24 +221,19 @@ public class CierreCajaDAO {
     }
 
     /**
-     * Retorna el turno ABIERTO de hoy (si existe), o null.
-     * Busca si existe un registro de apertura de caja para el día de hoy cuyo estado sea ABIERTO/ABIERTA (o fecha_cierre IS NULL).
+     * Retorna el último turno ABIERTO de cualquier fecha (si existe), o null.
+     * Busca un registro cuyo estado sea ABIERTO/ABIERTA (o fecha_cierre IS NULL) y no esté CERRADO/CERRADA.
      */
     public CierreCaja obtenerTurnoAbierto() throws SQLException {
-        String hoy = java.time.LocalDate.now().toString();
         String sql = "SELECT * FROM cierres_caja " +
-                "WHERE (fecha = ? OR fecha LIKE ?) " +
-                "AND (UPPER(COALESCE(estado, '')) IN ('ABIERTO', 'ABIERTA') OR fecha_cierre IS NULL) " +
+                "WHERE (UPPER(COALESCE(estado, '')) IN ('ABIERTO', 'ABIERTA') OR fecha_cierre IS NULL) " +
                 "AND UPPER(COALESCE(estado, '')) NOT IN ('CERRADO', 'CERRADA') " +
                 "ORDER BY id DESC LIMIT 1";
         try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, hoy);
-            ps.setString(2, hoy + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next())
-                    return mapRow(rs);
-            }
+                Statement stmt = conn.createStatement();
+                ResultSet rs = stmt.executeQuery(sql)) {
+            if (rs.next())
+                return mapRow(rs);
         }
         return null;
     }

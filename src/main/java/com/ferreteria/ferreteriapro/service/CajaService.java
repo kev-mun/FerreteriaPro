@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -75,6 +76,14 @@ public class CajaService {
         public double getEfectivoEsperado() { return efectivoEsperado; }
         public double getBaseSiguiente() { return baseSiguiente; }
         public double getEfectivoRetirado() { return efectivoEsperado - baseSiguiente; }
+    }
+
+    public boolean esTurnoDeDiaAnterior(CierreCaja turno) {
+        if (turno == null || turno.getFecha() == null || turno.getFecha().isBlank()) {
+            return false;
+        }
+        String hoy = LocalDate.now().toString();
+        return !turno.getFecha().startsWith(hoy);
     }
 
     public ResumenCierre calcularResumen(String fechaTurno, double baseInicial) throws Exception {

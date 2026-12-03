@@ -1355,7 +1355,8 @@ public class HelloController {
         }
         try {
             CierreCaja turno = service.obtenerTurnoAbierto();
-            if (turno != null && ("ABIERTO".equalsIgnoreCase(turno.getEstado())
+            if (turno != null && !cajaService.esTurnoDeDiaAnterior(turno)
+                    && ("ABIERTO".equalsIgnoreCase(turno.getEstado())
                     || "ABIERTA".equalsIgnoreCase(turno.getEstado())
                     || turno.getFechaCierre() == null)) {
                 this.cajaAbierta = true;
@@ -1366,24 +1367,41 @@ public class HelloController {
             e.printStackTrace();
         }
 
-        // Si la caja no está abierta en memoria ni en BD, solicitar apertura obligatoria
+        // Si la caja no está abierta en memoria ni en BD, o hay turno huérfano, resolver antes de vender
         verificarBaseInicial();
         return this.cajaAbierta;
     }
 
     private void verificarBaseInicial() {
         try {
-            // 1. Verificar si ya existe un turno ABIERTO para el día de hoy
+            // 1. Verificar si existe un turno ABIERTO (de hoy o de un día anterior)
             CierreCaja turnoAbierto = service.obtenerTurnoAbierto();
 
             if (turnoAbierto != null && ("ABIERTO".equalsIgnoreCase(turnoAbierto.getEstado())
                     || "ABIERTA".equalsIgnoreCase(turnoAbierto.getEstado())
                     || turnoAbierto.getFechaCierre() == null)) {
-                this.baseInicial = turnoAbierto.getBaseInicial();
-                this.cajaAbierta = true;
-                actualizarHistorial();
-                System.out.println("✅ El turno ya se encuentra ABIERTO para hoy con base inicial: $" + this.baseInicial);
-                return; // Ingreso directo al panel principal con normalidad
+                if (cajaService.esTurnoDeDiaAnterior(turnoAbierto)) {
+                    this.cajaAbierta = false;
+                    mostrarAlerta("Turno Anterior Sin Cerrar",
+                            "Se detectó un turno ABIERTO de una fecha anterior (" + turnoAbierto.getFecha() + ").\n" +
+                                    "Debe realizar el cierre de ese turno antes de abrir el turno de hoy o registrar ventas.",
+                            Alert.AlertType.WARNING);
+                    boolean cerrado = cerrarCajaParaTurno(turnoAbierto.getId(), turnoAbierto.getFecha(),
+                            turnoAbierto.getBaseInicial(), true);
+                    if (!cerrado) {
+                        mostrarAlerta("Caja Bloqueada",
+                                "No se cerró el turno pendiente del " + turnoAbierto.getFecha() +
+                                        ". Las funciones de venta permanecerán bloqueadas.",
+                                Alert.AlertType.WARNING);
+                        return;
+                    }
+                } else {
+                    this.baseInicial = turnoAbierto.getBaseInicial();
+                    this.cajaAbierta = true;
+                    actualizarHistorial();
+                    System.out.println("✅ El turno ya se encuentra ABIERTO para hoy con base inicial: $" + this.baseInicial);
+                    return; // Ingreso directo al panel principal con normalidad
+                }
             }
 
             // 2. Si no hay turno abierto para hoy, recuperar el último cierre CERRADO para sugerir la base
