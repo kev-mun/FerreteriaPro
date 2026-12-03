@@ -2,6 +2,7 @@ package com.ferreteria.ferreteriapro.dao;
 
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.model.Usuario;
+import org.mindrot.jbcrypt.BCrypt;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -12,21 +13,47 @@ import java.util.List;
 public class UsuarioDAO {
 
     public Usuario login(String username, String password) throws Exception {
-        String hash = hashPassword(password);
-        String sql = "SELECT * FROM usuarios WHERE usuario = ? AND password_hash = ?";
+        String sql = "SELECT * FROM usuarios WHERE usuario = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, username);
-            pstmt.setString(2, hash);
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
-                    return mapRow(rs);
+                    Usuario u = mapRow(rs);
+                    String storedHash = u.getPasswordHash();
+                    if (storedHash == null) {
+                        return null;
+                    }
+
+                    if (esHashBcrypt(storedHash)) {
+                        if (BCrypt.checkpw(password, storedHash)) {
+                            return u;
+                        }
+                    } else if (hashSha256(password).equalsIgnoreCase(storedHash)) {
+                        String nuevoHash = hashPassword(password);
+                        actualizarHash(conn, u.getId(), nuevoHash);
+                        u.setPasswordHash(nuevoHash);
+                        return u;
+                    }
                 }
             }
         }
         return null;
+    }
+
+    private static boolean esHashBcrypt(String hash) {
+        return hash.startsWith("$2a$") || hash.startsWith("$2b$") || hash.startsWith("$2y$");
+    }
+
+    private void actualizarHash(Connection conn, int userId, String nuevoHash) throws SQLException {
+        String sql = "UPDATE usuarios SET password_hash = ? WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, nuevoHash);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        }
     }
 
     public List<Usuario> listarTodo() throws SQLException {
@@ -118,6 +145,10 @@ public class UsuarioDAO {
     }
 
     public static String hashPassword(String password) {
+        return BCrypt.hashpw(password, BCrypt.gensalt(10));
+    }
+
+    private static String hashSha256(String password) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] encodedhash = digest.digest(password.getBytes(StandardCharsets.UTF_8));
