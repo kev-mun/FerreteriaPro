@@ -63,26 +63,47 @@ public class EntradaDAO {
     }
 
     public void archivarHistorico(List<EntradaInventario> lista) throws SQLException {
-        String sql = "INSERT INTO historico_compras (producto_codigo, cantidad, costo_unitario, fecha, proveedor, usuario_nombre) VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                for (EntradaInventario e : lista) {
-                    pstmt.setString(1, e.getProductoCodigo());
-                    pstmt.setInt(2, e.getCantidad());
-                    pstmt.setDouble(3, e.getCostoUnitario());
-                    pstmt.setString(4, e.getFecha());
-                    pstmt.setString(5, e.getProveedor());
-                    pstmt.setString(6, e.getUsuarioNombre());
-                    pstmt.addBatch();
-                }
-                pstmt.executeBatch();
+                archivarHistorico(conn, lista);
                 conn.commit();
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
             }
+        }
+    }
+
+    public void archivarYLimpiar(List<EntradaInventario> lista) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                archivarHistorico(conn, lista);
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.executeUpdate("DELETE FROM entradas_inventario");
+                }
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    private void archivarHistorico(Connection conn, List<EntradaInventario> lista) throws SQLException {
+        String sql = "INSERT INTO historico_compras (producto_codigo, cantidad, costo_unitario, fecha, proveedor, usuario_nombre) VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            for (EntradaInventario e : lista) {
+                pstmt.setString(1, e.getProductoCodigo());
+                pstmt.setInt(2, e.getCantidad());
+                pstmt.setDouble(3, e.getCostoUnitario());
+                pstmt.setString(4, e.getFecha());
+                pstmt.setString(5, e.getProveedor());
+                pstmt.setString(6, e.getUsuarioNombre());
+                pstmt.addBatch();
+            }
+            pstmt.executeBatch();
         }
     }
 }

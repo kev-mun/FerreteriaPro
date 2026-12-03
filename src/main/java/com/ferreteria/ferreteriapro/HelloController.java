@@ -5,6 +5,7 @@ import com.ferreteria.ferreteriapro.model.EntradaInventario;
 import com.ferreteria.ferreteriapro.model.Producto;
 import com.ferreteria.ferreteriapro.model.Proveedor;
 import com.ferreteria.ferreteriapro.service.BackupService;
+import com.ferreteria.ferreteriapro.service.CajaService;
 import com.ferreteria.ferreteriapro.service.InventarioService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -135,6 +136,7 @@ public class HelloController {
     private final ObservableList<Cliente> listaClientes = FXCollections.observableArrayList();
 
     private final InventarioService service = new InventarioService();
+    private final CajaService cajaService = new CajaService();
     private final ObservableList<Producto> listaProductos = FXCollections.observableArrayList();
     private final ObservableList<Venta> listaVentas = FXCollections.observableArrayList();
     private final ObservableList<EntradaInventario> listaEntradas = FXCollections.observableArrayList();
@@ -1244,50 +1246,23 @@ public class HelloController {
 
     @FXML
     protected void onCerrarCajaClick() {
+        String hoy = LocalDate.now().toString();
+        cerrarCajaParaTurno(null, hoy, baseInicial, false);
+    }
+
+    private boolean cerrarCajaParaTurno(Integer turnoId, String fechaTurno, double baseTurno, boolean permitirSinVentas) {
         try {
-            String hoy = LocalDate.now().toString();
-            List<Venta> todas = service.obtenerVentas();
+            CajaService.ResumenCierre resumen = cajaService.calcularResumen(fechaTurno, baseTurno);
 
-            if (todas.isEmpty()) {
+            if (!permitirSinVentas && resumen.getVentas().isEmpty()) {
                 mostrarAlerta("Sin Ventas", "No hay ventas registradas para cerrar.", Alert.AlertType.INFORMATION);
-                return;
+                return false;
             }
-
-            double totalV = 0, totalC = 0, efectivo = 0, transferencia = 0, credito = 0;
-            for (Venta v : todas) {
-                if ("ANULADA".equals(v.getEstado()))
-                    continue;
-                totalV += v.getTotal();
-                totalC += (v.getCostoUnitario() * v.getCantidad());
-                if ("Efectivo".equalsIgnoreCase(v.getMetodoPago()))
-                    efectivo += v.getTotal();
-                else if ("Transferencia".equalsIgnoreCase(v.getMetodoPago()))
-                    transferencia += v.getTotal();
-                else if ("Crédito".equalsIgnoreCase(v.getMetodoPago()))
-                    credito += v.getTotal();
-            }
-
-            // Sumar abonos recibidos hoy
-            List<Abono> abonosHoy = service.obtenerAbonosPorFecha(hoy, hoy);
-            double totalAbonosEf = 0;
-            double totalAbonosTr = 0;
-            for (Abono a : abonosHoy) {
-                if ("Efectivo".equalsIgnoreCase(a.getMetodoPago())) {
-                    totalAbonosEf += a.getMonto();
-                    efectivo += a.getMonto();
-                } else {
-                    totalAbonosTr += a.getMonto();
-                    transferencia += a.getMonto();
-                }
-            }
-
-            double totalEfectivoDia = efectivo;
-            double totalTransferenciaDia = transferencia;
 
             // --- DIÁLOGO DE CIERRE DINÁMICO ---
             Dialog<ButtonType> dialog = new Dialog<>();
             dialog.setTitle("Cierre de Caja Dinámico");
-            dialog.setHeaderText("Resumen y Ajuste de Caja");
+            dialog.setHeaderText("Resumen y Ajuste de Caja (" + fechaTurno + ")");
 
             ButtonType btnConfirmar = new ButtonType("Confirmar Cierre", ButtonBar.ButtonData.OK_DONE);
             dialog.getDialogPane().getButtonTypes().addAll(btnConfirmar, ButtonType.CANCEL);
@@ -1297,16 +1272,14 @@ public class HelloController {
             grid.setVgap(12);
             grid.setPadding(new Insets(20, 20, 20, 20));
 
-            double efectivoEsperado = baseInicial + totalEfectivoDia;
-
-            TextField txtBaseSiguiente = new TextField(String.format("%.0f", baseInicial));
+            TextField txtBaseSiguiente = new TextField(String.format("%.0f", baseTurno));
             Label lblRetiro = new Label();
             lblRetiro.setStyle("-fx-font-weight: bold; -fx-text-fill: #27ae60; -fx-font-size: 14px;");
 
             Runnable actualizarRetiro = () -> {
                 try {
                     double baseSiguienteVal = parseMoney(txtBaseSiguiente.getText().trim());
-                    double retiro = (baseInicial + totalEfectivoDia) - baseSiguienteVal;
+                    double retiro = resumen.getEfectivoEsperado() - baseSiguienteVal;
                     lblRetiro.setText("Dinero físico a retirar del cajón: $ " + String.format("%,.0f", retiro));
                 } catch (Exception ex) {
                     lblRetiro.setText("Monto inválido para base siguiente.");
@@ -1314,19 +1287,19 @@ public class HelloController {
             };
 
             txtBaseSiguiente.textProperty().addListener((o, ol, nv) -> actualizarRetiro.run());
-            actualizarRetiro.run(); // Cómputo inicial
+            actualizarRetiro.run();
 
             grid.add(new Label("Base inicial de la mañana:"), 0, 0);
-            grid.add(new Label("$ " + String.format("%,.0f", baseInicial)), 1, 0);
+            grid.add(new Label("$ " + String.format("%,.0f", baseTurno)), 1, 0);
 
             grid.add(new Label("Ventas + Abonos (Efectivo) de hoy:"), 0, 1);
-            grid.add(new Label("$ " + String.format("%,.0f", totalEfectivoDia)), 1, 1);
+            grid.add(new Label("$ " + String.format("%,.0f", resumen.getEfectivo())), 1, 1);
 
             grid.add(new Label("Ventas por Transferencia:"), 0, 2);
-            grid.add(new Label("$ " + String.format("%,.0f", totalTransferenciaDia)), 1, 2);
+            grid.add(new Label("$ " + String.format("%,.0f", resumen.getTransferencia())), 1, 2);
 
             grid.add(new Label("Efectivo esperado total en caja:"), 0, 3);
-            grid.add(new Label("$ " + String.format("%,.0f", efectivoEsperado)), 1, 3);
+            grid.add(new Label("$ " + String.format("%,.0f", resumen.getEfectivoEsperado())), 1, 3);
 
             grid.add(new Label("Base a dejar para mañana:"), 0, 4);
             grid.add(txtBaseSiguiente, 1, 4);
@@ -1335,7 +1308,6 @@ public class HelloController {
 
             dialog.getDialogPane().setContent(grid);
 
-            // Validar que el valor sea correcto antes de cerrar el diálogo
             final Button btConfirmar = (Button) dialog.getDialogPane().lookupButton(btnConfirmar);
             btConfirmar.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
                 try {
@@ -1345,92 +1317,24 @@ public class HelloController {
                     }
                 } catch (Exception ex) {
                     mostrarAlerta("Monto Inválido", "Por favor ingrese un monto válido (positivo o cero).", Alert.AlertType.WARNING);
-                    event.consume(); // Evita que se cierre
+                    event.consume();
                 }
             });
 
             Optional<ButtonType> res = dialog.showAndWait();
             if (res.isEmpty() || res.get() != btnConfirmar) {
-                return; // Cancelado
+                return false;
             }
 
             double baseSiguiente = parseMoney(txtBaseSiguiente.getText().trim());
-
-            // 2. Guardar el resumen del cierre
-            CierreCaja cierre = new CierreCaja(hoy, totalV, totalC, totalV - totalC, efectivo, transferencia, "CERRADO", baseInicial, baseSiguiente);
-            service.registrarCierreCaja(cierre);
+            CajaService.ResumenCierre cierreFinal = cajaService.cerrarCaja(turnoId, fechaTurno, baseTurno, baseSiguiente);
             this.cajaAbierta = false;
 
-            // Respaldo Dual Inteligente de la Base de Datos
             new BackupService().realizarRespaldoHibridoAsync();
 
-            // 3. ARCHIVAR Y REINICIAR (Crucial)
-            service.archivarVentasYReiniciar(todas);
+            File archivo = cajaService.generarArchivoCierre(cierreFinal);
 
-            // 4. Generar reporte físico
-            File carpeta = AppPaths.getReportesDir("cierres_diarios");
-            File archivo = new File(carpeta, "cierre_" + hoy + ".txt");
-
-            // Agrupar ventas por producto para el reporte detallado
-            java.util.Map<String, Integer> cantPorProducto = new java.util.HashMap<>();
-            java.util.Map<String, Double> totalPorProducto = new java.util.HashMap<>();
-
-            for (Venta v : todas) {
-                if ("ANULADA".equals(v.getEstado()))
-                    continue;
-                String nom = v.getProductoNombre() != null ? v.getProductoNombre()
-                        : "Desconocido (" + v.getProductoCodigo() + ")";
-                cantPorProducto.put(nom, cantPorProducto.getOrDefault(nom, 0) + v.getCantidad());
-                totalPorProducto.put(nom, totalPorProducto.getOrDefault(nom, 0.0) + v.getTotal());
-            }
-
-            try (PrintWriter out = new PrintWriter(new FileWriter(archivo))) {
-                out.println("==================================================");
-                out.println("          FERRETERÍA - CIERRE DE CAJA             ");
-                out.println("==================================================");
-                out.println("Fecha y Hora: "
-                        + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-                out.println("Transacciones: " + todas.size());
-                out.println("--------------------------------------------------");
-                out.println(String.format("%-28s %6s %13s", "PRODUCTO", "CANT.", "TOTAL ($)"));
-                out.println("--------------------------------------------------");
-
-                for (String pNom : cantPorProducto.keySet()) {
-                    out.println(String.format("%-28.28s %6d %13s",
-                            pNom,
-                            cantPorProducto.get(pNom),
-                            String.format("%,.0f", totalPorProducto.get(pNom))));
-                }
-
-                out.println("==================================================");
-                out.println("               RESUMEN FINANCIERO                 ");
-                out.println("--------------------------------------------------");
-                out.println(String.format("%-25s %24s", "Ventas Totales (Bruto):", "$ " + String.format("%,.0f", totalV)));
-                out.println(String.format("%-25s %24s", "Ventas a Crédito (Fiado):", "$ " + String.format("%,.0f", credito)));
-                out.println(String.format("%-25s %24s", "Costo de Mercancía:", "$ " + String.format("%,.0f", totalC)));
-                out.println(String.format("%-25s %24s", "UTILIDAD NETA:", "$ " + String.format("%,.0f", totalV - totalC)));
-                out.println("--------------------------------------------------");
-                out.println("           DESGLOSE POR MÉTODO DE PAGO            ");
-                out.println("          (Incluye Ventas Contado y Abonos)       ");
-                out.println("--------------------------------------------------");
-                out.println(String.format("%-25s %24s", "Total Abonos Recaudados:",
-                        "$ " + String.format("%,.0f", (totalAbonosEf + totalAbonosTr))));
-                out.println("--------------------------------------------------");
-                out.println("               CUENTAS DE EFECTIVO                ");
-                out.println("--------------------------------------------------");
-                out.println(String.format("%-25s %24s", "Base Inicial (Mañana):", "$ " + String.format("%,.0f", baseInicial)));
-                out.println(String.format("%-25s %24s", "Efectivo Recaudado Hoy:", "$ " + String.format("%,.0f", efectivo)));
-                out.println(String.format("%-25s %24s", "Efectivo Esperado Total:", "$ " + String.format("%,.0f", efectivoEsperado)));
-                out.println(String.format("%-25s %24s", "Base Dejada (Mañana):", "$ " + String.format("%,.0f", baseSiguiente)));
-                out.println(String.format("%-25s %24s", "EFECTIVO RETIRADO:", "$ " + String.format("%,.0f", (efectivoEsperado - baseSiguiente))));
-                out.println("--------------------------------------------------");
-                out.println(String.format("%-25s %24s", "Total en Bancos (Trans.):", "$ " + String.format("%,.0f", transferencia)));
-                out.println("==================================================");
-                out.println("        Cierre generado correctamente             ");
-                out.println("==================================================");
-            }
-
-            actualizarHistorial(); // Refrescar la tabla (quedará vacía)
+            actualizarHistorial();
             mostrarAlerta("Cierre Exitoso",
                     "Caja cerrada. Las ventas se han archivado y reiniciado.\nEl reporte se abrirá a continuación.",
                     Alert.AlertType.INFORMATION);
@@ -1438,8 +1342,10 @@ public class HelloController {
             if (System.getProperty("os.name").toLowerCase().contains("win")) {
                 new ProcessBuilder("notepad.exe", archivo.getAbsolutePath()).start();
             }
+            return true;
         } catch (Exception e) {
             mostrarAlerta("Error", "Error al cerrar caja: " + e.getMessage(), Alert.AlertType.ERROR);
+            return false;
         }
     }
 

@@ -50,19 +50,26 @@ public class CierreCajaDAO {
 
     /** Guarda o actualiza un cierre ya procesado. */
     public void guardar(CierreCaja c) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            guardar(conn, c);
+        }
+    }
+
+    /** Guarda o actualiza un cierre usando una conexión existente (transaccional). */
+    public void guardar(Connection conn, CierreCaja c) throws SQLException {
         String hoy = (c.getFecha() != null && !c.getFecha().isEmpty()) ? c.getFecha() : java.time.LocalDate.now().toString();
         String hoyHora = java.time.LocalDateTime.now().toString();
 
-        // Buscar si existe un registro para esta fecha
-        String sqlCheck = "SELECT id FROM cierres_caja WHERE fecha = ? OR fecha LIKE ? ORDER BY id DESC LIMIT 1";
-        Integer idExistente = null;
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sqlCheck)) {
-            ps.setString(1, hoy);
-            ps.setString(2, hoy + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    idExistente = rs.getInt("id");
+        Integer idExistente = c.getId() > 0 ? c.getId() : null;
+        if (idExistente == null) {
+            String sqlCheck = "SELECT id FROM cierres_caja WHERE fecha = ? OR fecha LIKE ? ORDER BY id DESC LIMIT 1";
+            try (PreparedStatement ps = conn.prepareStatement(sqlCheck)) {
+                ps.setString(1, hoy);
+                ps.setString(2, hoy + "%");
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        idExistente = rs.getInt("id");
+                    }
                 }
             }
         }
@@ -71,8 +78,7 @@ public class CierreCajaDAO {
             String sqlUpdate = "UPDATE cierres_caja SET total_ventas = ?, total_costos = ?, ganancia = ?, " +
                     "efectivo = ?, transferencia = ?, estado = ?, base_inicial = ?, base_siguiente = ?, fecha_cierre = ? " +
                     "WHERE id = ?";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement pstmt = conn.prepareStatement(sqlUpdate)) {
+            try (PreparedStatement pstmt = conn.prepareStatement(sqlUpdate)) {
                 pstmt.setDouble(1, c.getTotalVentas());
                 pstmt.setDouble(2, c.getTotalCostos());
                 pstmt.setDouble(3, c.getGanancia());
@@ -90,8 +96,7 @@ public class CierreCajaDAO {
                     "(fecha, total_ventas, total_costos, ganancia, efectivo, transferencia, estado, base_inicial, base_siguiente, fecha_cierre) "
                     +
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement pstmt = conn.prepareStatement(sqlInsert)) {
+            try (PreparedStatement pstmt = conn.prepareStatement(sqlInsert)) {
                 pstmt.setString(1, hoy);
                 pstmt.setDouble(2, c.getTotalVentas());
                 pstmt.setDouble(3, c.getTotalCostos());
