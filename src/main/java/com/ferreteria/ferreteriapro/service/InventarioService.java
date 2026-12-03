@@ -112,6 +112,10 @@ public class InventarioService {
         ventaService.registrarVenta(v);
     }
 
+    public void procesarCobroCarrito(List<Venta> ventas) throws Exception {
+        ventaService.procesarCobroCarrito(ventas);
+    }
+
     public List<Venta> obtenerVentas() throws Exception {
         return ventaService.obtenerVentas();
     }
