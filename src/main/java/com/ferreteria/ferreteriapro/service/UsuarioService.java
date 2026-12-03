@@ -35,6 +35,13 @@ public class UsuarioService {
         usuarioDAO.actualizar(u, nuevaPasswordPlana);
     }
 
+    public void cambiarPassword(int usuarioId, String nuevaPasswordPlana) throws Exception {
+        if (nuevaPasswordPlana == null || nuevaPasswordPlana.trim().isEmpty()) {
+            throw new Exception("La nueva contraseña es obligatoria.");
+        }
+        usuarioDAO.cambiarPassword(usuarioId, nuevaPasswordPlana);
+    }
+
     public void eliminarUsuario(int id) throws Exception {
         usuarioDAO.eliminar(id);
     }

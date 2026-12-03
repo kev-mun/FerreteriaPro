@@ -3,9 +3,13 @@ package com.ferreteria.ferreteriapro;
 import com.ferreteria.ferreteriapro.model.Usuario;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
+
+import java.util.Optional;
 
 public class LoginController {
 
@@ -31,6 +35,10 @@ public class LoginController {
         try {
             Usuario u = usuarioService.login(user, pass);
             if (u != null) {
+                if (u.isDebeCambiarPassword() && !solicitarCambioPasswordObligatorio(u, pass)) {
+                    lblMensaje.setText("Debe cambiar la contraseña inicial para ingresar.");
+                    return;
+                }
                 Session.setCurrentUser(u);
                 abrirVentanaPrincipal();
             } else {
@@ -40,6 +48,65 @@ public class LoginController {
             lblMensaje.setText("Error al conectar con la base de datos.");
             e.printStackTrace();
         }
+    }
+
+    private boolean solicitarCambioPasswordObligatorio(Usuario u, String claveActual) {
+        Dialog<String> dialog = new Dialog<>();
+        dialog.setTitle("Cambio de Contraseña Obligatorio");
+        dialog.setHeaderText("Por seguridad, debe cambiar su contraseña inicial antes de continuar.");
+
+        ButtonType btnGuardar = new ButtonType("Actualizar Contraseña", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(btnGuardar, ButtonType.CANCEL);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(20, 40, 10, 10));
+
+        PasswordField txtNueva = new PasswordField();
+        txtNueva.setPromptText("Nueva contraseña");
+        PasswordField txtConfirmar = new PasswordField();
+        txtConfirmar.setPromptText("Confirmar contraseña");
+        Label lblError = new Label();
+        lblError.setStyle("-fx-text-fill: #dc2626;");
+
+        grid.add(new Label("Nueva contraseña:"), 0, 0);
+        grid.add(txtNueva, 1, 0);
+        grid.add(new Label("Confirmar:"), 0, 1);
+        grid.add(txtConfirmar, 1, 1);
+        grid.add(lblError, 0, 2, 2, 1);
+
+        dialog.getDialogPane().setContent(grid);
+
+        Button btOk = (Button) dialog.getDialogPane().lookupButton(btnGuardar);
+        btOk.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+            String nueva = txtNueva.getText().trim();
+            String conf = txtConfirmar.getText().trim();
+            if (nueva.length() < 4) {
+                lblError.setText("La contraseña debe tener al menos 4 caracteres.");
+                event.consume();
+            } else if (!nueva.equals(conf)) {
+                lblError.setText("Las contraseñas no coinciden.");
+                event.consume();
+            } else if (nueva.equals(claveActual)) {
+                lblError.setText("La nueva contraseña debe ser diferente a la inicial.");
+                event.consume();
+            }
+        });
+
+        dialog.setResultConverter(btn -> btn == btnGuardar ? txtNueva.getText().trim() : null);
+
+        Optional<String> result = dialog.showAndWait();
+        if (result.isPresent()) {
+            try {
+                usuarioService.cambiarPassword(u.getId(), result.get());
+                u.setDebeCambiarPassword(false);
+                return true;
+            } catch (Exception e) {
+                lblMensaje.setText("No se pudo actualizar la contraseña: " + e.getMessage());
+            }
+        }
+        return false;
     }
 
     private void abrirVentanaPrincipal() {

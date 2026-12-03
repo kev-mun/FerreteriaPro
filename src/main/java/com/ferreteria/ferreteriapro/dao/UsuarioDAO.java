@@ -22,13 +22,7 @@ public class UsuarioDAO {
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
-                    return new Usuario(
-                            rs.getInt("id"),
-                            rs.getString("usuario"),
-                            rs.getString("password_hash"),
-                            rs.getString("nombre"),
-                            rs.getString("rol")
-                    );
+                    return mapRow(rs);
                 }
             }
         }
@@ -42,16 +36,26 @@ public class UsuarioDAO {
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
-                lista.add(new Usuario(
-                        rs.getInt("id"),
-                        rs.getString("usuario"),
-                        rs.getString("password_hash"),
-                        rs.getString("nombre"),
-                        rs.getString("rol")
-                ));
+                lista.add(mapRow(rs));
             }
         }
         return lista;
+    }
+
+    private Usuario mapRow(ResultSet rs) throws SQLException {
+        boolean debeCambiar = false;
+        try {
+            debeCambiar = rs.getInt("debe_cambiar_password") == 1;
+        } catch (SQLException ignored) {
+        }
+        return new Usuario(
+                rs.getInt("id"),
+                rs.getString("usuario"),
+                rs.getString("password_hash"),
+                rs.getString("nombre"),
+                rs.getString("rol"),
+                debeCambiar
+        );
     }
 
     public void guardar(Usuario u, String passwordPlana) throws SQLException {
@@ -72,7 +76,7 @@ public class UsuarioDAO {
         boolean cambiarPass = nuevaPasswordPlana != null && !nuevaPasswordPlana.trim().isEmpty();
         
         if (cambiarPass) {
-            sql = "UPDATE usuarios SET usuario = ?, password_hash = ?, nombre = ?, rol = ? WHERE id = ?";
+            sql = "UPDATE usuarios SET usuario = ?, password_hash = ?, nombre = ?, rol = ?, debe_cambiar_password = 0 WHERE id = ?";
         } else {
             sql = "UPDATE usuarios SET usuario = ?, nombre = ?, rol = ? WHERE id = ?";
         }
@@ -90,6 +94,16 @@ public class UsuarioDAO {
                 pstmt.setString(3, u.getRol());
                 pstmt.setInt(4, u.getId());
             }
+            pstmt.executeUpdate();
+        }
+    }
+
+    public void cambiarPassword(int id, String nuevaPasswordPlana) throws SQLException {
+        String sql = "UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, hashPassword(nuevaPasswordPlana));
+            pstmt.setInt(2, id);
             pstmt.executeUpdate();
         }
     }
