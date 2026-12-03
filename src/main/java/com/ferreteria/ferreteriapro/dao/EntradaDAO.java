@@ -9,23 +9,41 @@ import java.util.List;
 public class EntradaDAO {
 
     public void guardar(EntradaInventario e) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            guardar(conn, e);
+        }
+    }
+
+    public void guardar(Connection conn, EntradaInventario e) throws SQLException {
         String sql = "INSERT INTO entradas_inventario (producto_codigo, cantidad, costo_unitario, fecha, proveedor, usuario_nombre) VALUES (?, ?, ?, ?, ?, ?)";
-        ejecutarUpdate(sql, e.getProductoCodigo(), e.getCantidad(), e.getCostoUnitario(), e.getFecha(),
+        ejecutarUpdate(conn, sql, e.getProductoCodigo(), e.getCantidad(), e.getCostoUnitario(), e.getFecha(),
                 e.getProveedor(), e.getUsuarioNombre());
     }
 
     public void actualizar(EntradaInventario e) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            actualizar(conn, e);
+        }
+    }
+
+    public int actualizar(Connection conn, EntradaInventario e) throws SQLException {
         String sql = "UPDATE entradas_inventario SET cantidad = ?, costo_unitario = ?, fecha = ?, proveedor = ? WHERE id = ?";
-        ejecutarUpdate(sql, e.getCantidad(), e.getCostoUnitario(), e.getFecha(), e.getProveedor(), e.getId());
+        return ejecutarUpdate(conn, sql, e.getCantidad(), e.getCostoUnitario(), e.getFecha(), e.getProveedor(),
+                e.getId());
     }
 
     private void ejecutarUpdate(String sql, Object... params) throws SQLException {
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            ejecutarUpdate(conn, sql, params);
+        }
+    }
+
+    private int ejecutarUpdate(Connection conn, String sql, Object... params) throws SQLException {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {
                 pstmt.setObject(i + 1, params[i]);
             }
-            pstmt.executeUpdate();
+            return pstmt.executeUpdate();
         } catch (SQLException e) {
             if (e.getMessage().contains("busy") || e.getErrorCode() == 5) {
                 throw new SQLException("La base de datos está bloqueada. Cierra otros programas que la usen.", e);
@@ -37,9 +55,9 @@ public class EntradaDAO {
     public List<EntradaInventario> listarTodo() throws SQLException {
         List<EntradaInventario> lista = new ArrayList<>();
         String sql = "SELECT e.*, p.nombre as producto_nombre " +
-                     "FROM entradas_inventario e " +
-                     "LEFT JOIN productos p ON e.producto_codigo = p.codigo " +
-                     "ORDER BY e.id DESC";
+                "FROM entradas_inventario e " +
+                "LEFT JOIN productos p ON e.producto_codigo = p.codigo " +
+                "ORDER BY e.id DESC";
         try (Connection conn = DatabaseConnection.getConnection();
                 Statement stmt = conn.createStatement();
                 ResultSet rs = stmt.executeQuery(sql)) {

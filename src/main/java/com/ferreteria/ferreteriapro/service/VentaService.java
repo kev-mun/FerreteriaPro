@@ -133,8 +133,35 @@ public class VentaService {
         if (a.getMonto() <= 0) {
             throw new Exception("El abono debe ser mayor a 0.");
         }
-        abonoDAO.insertar(a);
-        clienteDAO.actualizarSaldo(a.getClienteId(), -a.getMonto());
+        Connection conn = null;
+        try {
+            conn = DatabaseConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            abonoDAO.insertar(conn, a);
+            int filas = clienteDAO.actualizarSaldo(conn, a.getClienteId(), -a.getMonto());
+            if (filas == 0) {
+                throw new Exception("Cliente no encontrado con ID: " + a.getClienteId());
+            }
+
+            conn.commit();
+        } catch (Exception e) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                }
+            }
+            throw e;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException ignored) {
+                }
+            }
+        }
     }
 
     public List<Abono> obtenerAbonosPorCliente(int clienteId) throws Exception {
