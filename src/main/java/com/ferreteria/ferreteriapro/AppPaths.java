@@ -89,4 +89,8 @@ public class AppPaths {
         }
         return dir;
     }
+
+    public static File getConfigFile() {
+        return new File(getAppDir(), "config.properties");
+    }
 }
