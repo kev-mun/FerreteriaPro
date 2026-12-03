@@ -3,11 +3,32 @@ package com.ferreteria.ferreteriapro;
 import com.ferreteria.ferreteriapro.model.CierreCaja;
 import com.ferreteria.ferreteriapro.model.Usuario;
 import com.ferreteria.ferreteriapro.service.InventarioService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 public class CajaTest {
+
+    @TempDir
+    Path tempDir;
+
+    @BeforeEach
+    void setUp() {
+        System.setProperty("ferreteria.app.dir", tempDir.toAbsolutePath().toString());
+        System.clearProperty("ferreteria.db.path");
+    }
+
+    @AfterEach
+    void tearDown() {
+        System.clearProperty("ferreteria.app.dir");
+        System.clearProperty("ferreteria.db.path");
+        Session.logout();
+    }
 
     @Test
     public void testPersistenciaCajaTrasLogout() throws Exception {

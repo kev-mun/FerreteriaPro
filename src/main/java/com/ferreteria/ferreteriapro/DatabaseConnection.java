@@ -1,5 +1,6 @@
 package com.ferreteria.ferreteriapro;
 
+import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -7,15 +8,21 @@ import java.sql.Statement;
 
 public class DatabaseConnection {
 
-    private static final String DB_PATH = AppPaths.getDatabaseFile().getAbsolutePath();
-    private static final String URL = "jdbc:sqlite:" + DB_PATH;
-
     public static String getDatabasePath() {
-        return DB_PATH;
+        String override = System.getProperty("ferreteria.db.path");
+        if (override != null && !override.isBlank()) {
+            File f = new File(override);
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            return f.getAbsolutePath();
+        }
+        return AppPaths.getDatabaseFile().getAbsolutePath();
     }
 
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL);
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + getDatabasePath());
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("PRAGMA busy_timeout = 5000;");
             stmt.execute("PRAGMA foreign_keys = ON;");
