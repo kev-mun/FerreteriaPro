@@ -41,3 +41,8 @@ build/
 ### Documentos Word y temporales ###
 *.docx
 ~$*
+
+### Bases de datos SQLite ###
+*.db
+*.db-wal
+*.db-shm
