@@ -1,5 +1,6 @@
 package com.ferreteria.ferreteriapro;
 
+import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -7,15 +8,21 @@ import java.sql.Statement;
 
 public class DatabaseConnection {
 
-    private static final String DB_PATH = AppPaths.getDatabaseFile().getAbsolutePath();
-    private static final String URL = "jdbc:sqlite:" + DB_PATH;
-
     public static String getDatabasePath() {
-        return DB_PATH;
+        String override = System.getProperty("ferreteria.db.path");
+        if (override != null && !override.isBlank()) {
+            File f = new File(override);
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            return f.getAbsolutePath();
+        }
+        return AppPaths.getDatabaseFile().getAbsolutePath();
     }
 
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL);
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + getDatabasePath());
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("PRAGMA busy_timeout = 5000;");
             stmt.execute("PRAGMA foreign_keys = ON;");
@@ -120,7 +127,8 @@ public class DatabaseConnection {
                         usuario TEXT UNIQUE NOT NULL,
                         password_hash TEXT NOT NULL,
                         nombre TEXT NOT NULL,
-                        rol TEXT NOT NULL
+                        rol TEXT NOT NULL,
+                        debe_cambiar_password INTEGER DEFAULT 0
                     );
                     """);
 
@@ -148,19 +156,20 @@ public class DatabaseConnection {
                     );
                     """);
 
-            // Sembrar usuarios iniciales con REPLACE para asegurar que la contraseña sea la
-            // correcta
-            // admin / admin123 (Hash detectado en sistema:
-            // 240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9)
-            String adminHash = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9";
-            stmt.executeUpdate("REPLACE INTO usuarios (id, usuario, password_hash, nombre, rol) " +
-                    "VALUES (1, 'admin', '" + adminHash + "', 'Administrador', 'Administrador');");
+            // Migración idempotente para cambio obligatorio de contraseña
+            try {
+                stmt.execute("ALTER TABLE usuarios ADD COLUMN debe_cambiar_password INTEGER DEFAULT 0;");
+            } catch (SQLException e) {
+            }
 
-            // vendedor / vendedor123 (Hash detectado:
-            // 56976bf24998ca63e35fe4f1e2469b5751d1856003e8d16fef0aafef496ed044)
+            // Sembrar usuarios iniciales solo si no existen (no sobrescribir contraseñas cambiadas)
+            String adminHash = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9";
+            stmt.executeUpdate("INSERT OR IGNORE INTO usuarios (id, usuario, password_hash, nombre, rol, debe_cambiar_password) " +
+                    "VALUES (1, 'admin', '" + adminHash + "', 'Administrador', 'Administrador', 1);");
+
             String vendedorHash = "56976bf24998ca63e35fe4f1e2469b5751d1856003e8d16fef0aafef496ed044";
-            stmt.executeUpdate("REPLACE INTO usuarios (id, usuario, password_hash, nombre, rol) " +
-                    "VALUES (2, 'vendedor', '" + vendedorHash + "', 'Vendedor Test', 'Vendedor');");
+            stmt.executeUpdate("INSERT OR IGNORE INTO usuarios (id, usuario, password_hash, nombre, rol, debe_cambiar_password) " +
+                    "VALUES (2, 'vendedor', '" + vendedorHash + "', 'Vendedor Test', 'Vendedor', 1);");
 
             // Migraciones adicionales
             try {

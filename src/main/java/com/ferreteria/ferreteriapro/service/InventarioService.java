@@ -1,5 +1,6 @@
 package com.ferreteria.ferreteriapro.service;
 
+import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.dao.ProductoDAO;
 import com.ferreteria.ferreteriapro.dao.EntradaDAO;
 import com.ferreteria.ferreteriapro.dao.ProveedorDAO;
@@ -11,6 +12,9 @@ import com.ferreteria.ferreteriapro.model.CierreCaja;
 import com.ferreteria.ferreteriapro.model.Cliente;
 import com.ferreteria.ferreteriapro.model.Abono;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.List;
 
 public class InventarioService {
@@ -26,32 +30,97 @@ public class InventarioService {
 
     public void registrarEntradaInventario(EntradaInventario e, double nuevoPrecio, boolean actualizarPrecio)
             throws Exception {
-        entradaDAO.guardar(e);
+        Connection conn = null;
+        try {
+            conn = DatabaseConnection.getConnection();
+            conn.setAutoCommit(false);
 
-        Producto p = productoDAO.listarTodo().stream()
-                .filter(prod -> prod.getCodigo().equals(e.getProductoCodigo()))
-                .findFirst()
-                .orElseThrow(() -> new Exception("Producto no encontrado"));
+            entradaDAO.guardar(conn, e);
 
-        p.setStock(p.getStock() + e.getCantidad());
-        if (actualizarPrecio) {
-            p.setPrecioVenta(nuevoPrecio);
+            int filas;
+            if (actualizarPrecio) {
+                String sql = "UPDATE productos SET stock = stock + ?, precio_venta = ? WHERE codigo = ? AND activo = 1";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setInt(1, e.getCantidad());
+                    ps.setDouble(2, nuevoPrecio);
+                    ps.setString(3, e.getProductoCodigo());
+                    filas = ps.executeUpdate();
+                }
+            } else {
+                String sql = "UPDATE productos SET stock = stock + ? WHERE codigo = ? AND activo = 1";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setInt(1, e.getCantidad());
+                    ps.setString(2, e.getProductoCodigo());
+                    filas = ps.executeUpdate();
+                }
+            }
+
+            if (filas == 0) {
+                throw new Exception("Producto no encontrado");
+            }
+
+            conn.commit();
+        } catch (Exception ex) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException ignored) {
+                }
+            }
         }
-        productoDAO.actualizar(p);
     }
 
     public void editarEntradaInventario(EntradaInventario nueva, int cantidadAnterior) throws Exception {
-        entradaDAO.actualizar(nueva);
+        Connection conn = null;
+        try {
+            conn = DatabaseConnection.getConnection();
+            conn.setAutoCommit(false);
 
-        Producto p = productoDAO.listarTodo().stream()
-                .filter(prod -> prod.getCodigo().equals(nueva.getProductoCodigo()))
-                .findFirst()
-                .orElseThrow(() -> new Exception("Producto no encontrado"));
+            int filasEntrada = entradaDAO.actualizar(conn, nueva);
+            if (filasEntrada == 0) {
+                throw new Exception("Registro de entrada no encontrado");
+            }
 
-        // Ajustar stock: Revertir la cantidad anterior y aplicar la nueva
-        int diferencia = nueva.getCantidad() - cantidadAnterior;
-        p.setStock(p.getStock() + diferencia);
-        productoDAO.actualizar(p);
+            int diferencia = nueva.getCantidad() - cantidadAnterior;
+            String sql = "UPDATE productos SET stock = stock + ? WHERE codigo = ? AND activo = 1";
+            int filasProd;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, diferencia);
+                ps.setString(2, nueva.getProductoCodigo());
+                filasProd = ps.executeUpdate();
+            }
+
+            if (filasProd == 0) {
+                throw new Exception("Producto no encontrado");
+            }
+
+            conn.commit();
+        } catch (Exception ex) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException ignored) {
+                }
+            }
+        }
     }
 
     public List<EntradaInventario> obtenerEntradas() throws Exception {
@@ -110,6 +179,10 @@ public class InventarioService {
 
     public void registrarVenta(Venta v) throws Exception {
         ventaService.registrarVenta(v);
+    }
+
+    public void procesarCobroCarrito(List<Venta> ventas) throws Exception {
+        ventaService.procesarCobroCarrito(ventas);
     }
 
     public List<Venta> obtenerVentas() throws Exception {

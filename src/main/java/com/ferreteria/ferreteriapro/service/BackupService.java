@@ -1,30 +1,116 @@
 package com.ferreteria.ferreteriapro.service;
 
 import com.ferreteria.ferreteriapro.AppPaths;
+import com.ferreteria.ferreteriapro.DatabaseConnection;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Properties;
 
 public class BackupService {
 
-    // Archivo de la base de datos a respaldar (nombre por defecto)
-    private static final String DB_FILENAME = "ferreteria_nueva.db";
-
-    // Carpetas de respaldo locales dentro de %APPDATA%/FerreteriaPro/backups/
     private static final String NOMBRE_CARPETA_DRIVE = "drive";
     private static final String NOMBRE_CARPETA_PENDIENTES = "pendientes_usb";
 
-    // Ruta de la USB destino (configurable)
-    private static final String CARPETA_USB = "E:/BackupsFerreteria";
+    private static final String PROP_USB_RUTA = "backup.usb.ruta";
+    private static final String PROP_RETENCION = "backup.retencion";
+    private static final String DEFAULT_CARPETA_USB = "E:/BackupsFerreteria";
+    private static final int DEFAULT_RETENCION = 30;
 
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+
+    public static class ResultadoRespaldo {
+        private final boolean origenEncontrado;
+        private final boolean exitoDrive;
+        private final boolean exitoUsb;
+        private final boolean usbConectada;
+        private final File archivoDrive;
+        private final File archivoUsb;
+        private final File archivoPendiente;
+
+        public ResultadoRespaldo(boolean origenEncontrado, boolean exitoDrive, boolean exitoUsb, boolean usbConectada,
+                                 File archivoDrive, File archivoUsb, File archivoPendiente) {
+            this.origenEncontrado = origenEncontrado;
+            this.exitoDrive = exitoDrive;
+            this.exitoUsb = exitoUsb;
+            this.usbConectada = usbConectada;
+            this.archivoDrive = archivoDrive;
+            this.archivoUsb = archivoUsb;
+            this.archivoPendiente = archivoPendiente;
+        }
+
+        public boolean isOrigenEncontrado() { return origenEncontrado; }
+        public boolean isExitoDrive() { return exitoDrive; }
+        public boolean isExitoUsb() { return exitoUsb; }
+        public boolean isUsbConectada() { return usbConectada; }
+        public File getArchivoDrive() { return archivoDrive; }
+        public File getArchivoUsb() { return archivoUsb; }
+        public File getArchivoPendiente() { return archivoPendiente; }
+    }
+
+    public static class ConfigBackup {
+        private final String rutaUsb;
+        private final int retencion;
+
+        public ConfigBackup(String rutaUsb, int retencion) {
+            this.rutaUsb = rutaUsb;
+            this.retencion = retencion;
+        }
+
+        public String getRutaUsb() { return rutaUsb; }
+        public int getRetencion() { return retencion; }
+    }
+
+    public ConfigBackup cargarConfiguracion() {
+        File configFile = AppPaths.getConfigFile();
+        Properties props = new Properties();
+
+        if (configFile.exists()) {
+            try (FileInputStream fis = new FileInputStream(configFile)) {
+                props.load(fis);
+            } catch (IOException e) {
+                System.err.println("⚠️ No se pudo leer config.properties, usando valores por defecto: " + e.getMessage());
+            }
+        } else {
+            props.setProperty(PROP_USB_RUTA, DEFAULT_CARPETA_USB);
+            props.setProperty(PROP_RETENCION, String.valueOf(DEFAULT_RETENCION));
+            try (FileOutputStream fos = new FileOutputStream(configFile)) {
+                props.store(fos, "Configuracion de FerreteriaPro");
+            } catch (IOException e) {
+                System.err.println("⚠️ No se pudo crear config.properties por defecto: " + e.getMessage());
+            }
+        }
+
+        String rutaUsb = props.getProperty(PROP_USB_RUTA, DEFAULT_CARPETA_USB);
+        if (rutaUsb == null || rutaUsb.isBlank()) {
+            rutaUsb = DEFAULT_CARPETA_USB;
+        }
+
+        int retencion = DEFAULT_RETENCION;
+        String retStr = props.getProperty(PROP_RETENCION, String.valueOf(DEFAULT_RETENCION));
+        try {
+            int parsed = Integer.parseInt(retStr.trim());
+            if (parsed > 0) {
+                retencion = parsed;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+
+        return new ConfigBackup(rutaUsb.trim(), retencion);
+    }
 
     /**
      * Ejecuta el respaldo híbrido de forma asíncrona en un hilo secundario
@@ -32,109 +118,33 @@ public class BackupService {
      */
     public void realizarRespaldoHibridoAsync() {
         Thread hiloBackup = new Thread(() -> {
-            // Carpetas de respaldo locales dentro de %APPDATA%/FerreteriaPro/backups/
-            File carpetaBackups = AppPaths.getBackupsDir();
-            File carpetaDrive = new File(carpetaBackups, NOMBRE_CARPETA_DRIVE);
-            if (!carpetaDrive.exists()) {
-                carpetaDrive.mkdirs();
-            }
-
-            File carpetaPendientes = new File(carpetaBackups, NOMBRE_CARPETA_PENDIENTES);
-            if (!carpetaPendientes.exists()) {
-                carpetaPendientes.mkdirs();
-            }
-
-            String fechaHora = LocalDateTime.now().format(TIMESTAMP_FORMATTER);
-            String nombreArchivo = "ferreteria_backup_" + fechaHora + ".db";
-
-            // Buscar primero en la ruta estándar de AppData
-            File archivoOrigen = AppPaths.getDatabaseFile();
-            if (!archivoOrigen.exists()) {
-                // Fallback por si la DB está en la raíz directa de trabajo (modo dev)
-                File archivoFallback = new File(System.getProperty("user.dir"), DB_FILENAME);
-                if (archivoFallback.exists()) {
-                    archivoOrigen = archivoFallback;
-                }
-            }
-
-            if (!archivoOrigen.exists()) {
-                final String rutaBuscada = archivoOrigen.getAbsolutePath();
-                Platform.runLater(() -> mostrarAlerta(
-                        Alert.AlertType.ERROR,
-                        "Error de Respaldo",
-                        "No se encontró el archivo de base de datos en: " + rutaBuscada));
-                return;
-            }
-
-            boolean exitoDrive = false;
-            boolean exitoUsb = false;
-            boolean usbConectada = true;
-
-            // ── 1. RESPALDO EN CARPETA DE GOOGLE DRIVE ──────────────────────
-            try {
-                Path destino = new File(carpetaDrive, nombreArchivo).toPath();
-                Files.copy(archivoOrigen.toPath(), destino, StandardCopyOption.REPLACE_EXISTING);
-                exitoDrive = true;
-                System.out.println("✅ Respaldo en Drive completado: " + destino.toAbsolutePath());
-            } catch (IOException e) {
-                System.err.println("❌ Error al respaldar en Drive: " + e.getMessage());
-            }
-
-            // ── 2. RESPALDO EN USB O CARPETA DE CONTINGENCIA ────────────────
-            File unidadUsb = new File(CARPETA_USB);
-
-            if (unidadUsb.exists() || unidadUsb.getParentFile() != null && unidadUsb.getParentFile().exists()) {
-                // La unidad USB está conectada
-                try {
-                    if (!unidadUsb.exists()) {
-                        unidadUsb.mkdirs();
-                    }
-                    Path destinoUsb = new File(unidadUsb, nombreArchivo).toPath();
-                    Files.copy(archivoOrigen.toPath(), destinoUsb, StandardCopyOption.REPLACE_EXISTING);
-                    exitoUsb = true;
-                    System.out.println("✅ Respaldo en USB completado: " + destinoUsb.toAbsolutePath());
-                } catch (IOException e) {
-                    System.err.println("❌ Error al respaldar en USB: " + e.getMessage());
-                }
-            } else {
-                // La USB NO está conectada → copia de contingencia local
-                usbConectada = false;
-                try {
-                    Path destinoPendiente = new File(carpetaPendientes, nombreArchivo).toPath();
-                    Files.copy(archivoOrigen.toPath(), destinoPendiente, StandardCopyOption.REPLACE_EXISTING);
-                    exitoUsb = true; // Se guardó en contingencia
-                    System.out.println("⚠️ USB no conectada. Respaldo guardado en pendientes: " + destinoPendiente.toAbsolutePath());
-                } catch (IOException e) {
-                    System.err.println("❌ Error al respaldar en carpeta de pendientes: " + e.getMessage());
-                }
-            }
-
-            // ── 3. NOTIFICACIÓN AL USUARIO ──────────────────────────────────
-            final boolean driveOk = exitoDrive;
-            final boolean usbOk = exitoUsb;
-            final boolean usbPresente = usbConectada;
+            ResultadoRespaldo res = realizarRespaldoHibrido();
 
             Platform.runLater(() -> {
-                if (driveOk && usbOk && usbPresente) {
+                if (!res.isOrigenEncontrado()) {
+                    mostrarAlerta(Alert.AlertType.ERROR,
+                            "Error de Respaldo",
+                            "No se encontró el archivo de base de datos en: " + DatabaseConnection.getDatabasePath());
+                } else if (res.isExitoDrive() && res.isExitoUsb() && res.isUsbConectada()) {
                     mostrarAlerta(Alert.AlertType.INFORMATION,
                             "Respaldo Completado",
-                            "✅ Se realizó el respaldo correctamente en Google Drive y en la USB.");
-                } else if (driveOk && usbOk && !usbPresente) {
+                            "✅ Se realizó y verificó el respaldo correctamente en Google Drive y en la USB.");
+                } else if (res.isExitoDrive() && res.isExitoUsb() && !res.isUsbConectada()) {
                     mostrarAlerta(Alert.AlertType.WARNING,
                             "Respaldo Parcial",
                             "Respaldo en Drive completado.\n\n" +
                                     "⚠️ La USB no estaba conectada, por lo que se guardó una copia temporal " +
                                     "en la carpeta de pendientes del sistema ('" + NOMBRE_CARPETA_PENDIENTES + "/').\n\n" +
                                     "Recuerde conectar la USB y copiar manualmente los respaldos pendientes.");
-                } else if (driveOk && !usbOk) {
+                } else if (res.isExitoDrive() && !res.isExitoUsb()) {
                     mostrarAlerta(Alert.AlertType.WARNING,
                             "Respaldo Parcial",
                             "✅ Respaldo en Drive completado.\n\n" +
-                                    "❌ No se pudo completar el respaldo en la USB ni en la carpeta de pendientes.");
+                                    "❌ No se pudo completar o verificar el respaldo en la USB ni en la carpeta de pendientes.");
                 } else {
                     mostrarAlerta(Alert.AlertType.ERROR,
                             "Error de Respaldo",
-                            "❌ No se pudo completar ningún respaldo. Verifique los permisos y el espacio disponible.");
+                            "❌ No se pudo completar ningún respaldo válido (VACUUM INTO / integrity_check).");
                 }
             });
         });
@@ -144,11 +154,137 @@ public class BackupService {
         hiloBackup.start();
     }
 
+    public ResultadoRespaldo realizarRespaldoHibrido() {
+        String fechaHora = LocalDateTime.now().format(TIMESTAMP_FORMATTER);
+        return realizarRespaldoHibrido("ferreteria_backup_" + fechaHora + ".db");
+    }
+
+    public ResultadoRespaldo realizarRespaldoHibrido(String nombreArchivo) {
+        ConfigBackup config = cargarConfiguracion();
+
+        File carpetaBackups = AppPaths.getBackupsDir();
+        File carpetaDrive = new File(carpetaBackups, NOMBRE_CARPETA_DRIVE);
+        if (!carpetaDrive.exists()) {
+            carpetaDrive.mkdirs();
+        }
+
+        File carpetaPendientes = new File(carpetaBackups, NOMBRE_CARPETA_PENDIENTES);
+        if (!carpetaPendientes.exists()) {
+            carpetaPendientes.mkdirs();
+        }
+
+        File archivoOrigen = new File(DatabaseConnection.getDatabasePath());
+        if (!archivoOrigen.exists()) {
+            return new ResultadoRespaldo(false, false, false, false, null, null, null);
+        }
+
+        boolean exitoDrive = false;
+        boolean exitoUsb = false;
+        boolean usbConectada = true;
+        File archivoDrive = new File(carpetaDrive, nombreArchivo);
+        File archivoUsb = null;
+        File archivoPendiente = null;
+
+        // 1. RESPALDO EN CARPETA DE GOOGLE DRIVE (VACUUM INTO + integrity_check + rotación)
+        if (ejecutarVacuumYVerificar(archivoDrive)) {
+            exitoDrive = true;
+            rotarRespaldos(carpetaDrive, config.getRetencion());
+            System.out.println("✅ Respaldo en Drive completado y verificado: " + archivoDrive.getAbsolutePath());
+        } else {
+            archivoDrive = null;
+        }
+
+        // 2. RESPALDO EN USB O CARPETA DE CONTINGENCIA
+        File unidadUsb = new File(config.getRutaUsb());
+        if (unidadUsb.exists() || (unidadUsb.getParentFile() != null && unidadUsb.getParentFile().exists())) {
+            if (!unidadUsb.exists()) {
+                unidadUsb.mkdirs();
+            }
+            File destinoUsb = new File(unidadUsb, nombreArchivo);
+            if (ejecutarVacuumYVerificar(destinoUsb)) {
+                exitoUsb = true;
+                archivoUsb = destinoUsb;
+                rotarRespaldos(unidadUsb, config.getRetencion());
+                System.out.println("✅ Respaldo en USB completado y verificado: " + destinoUsb.getAbsolutePath());
+            }
+        } else {
+            usbConectada = false;
+            File destinoPendiente = new File(carpetaPendientes, nombreArchivo);
+            if (ejecutarVacuumYVerificar(destinoPendiente)) {
+                exitoUsb = true;
+                archivoPendiente = destinoPendiente;
+                rotarRespaldos(carpetaPendientes, config.getRetencion());
+                System.out.println("⚠️ USB no conectada. Respaldo verificado en pendientes: " + destinoPendiente.getAbsolutePath());
+            }
+        }
+
+        return new ResultadoRespaldo(true, exitoDrive, exitoUsb, usbConectada, archivoDrive, archivoUsb, archivoPendiente);
+    }
+
+    private boolean ejecutarVacuumYVerificar(File destino) {
+        if (destino.exists() && !destino.delete()) {
+            System.err.println("❌ No se pudo reemplazar respaldo previo: " + destino.getAbsolutePath());
+            return false;
+        }
+
+        String rutaEscapada = destino.getAbsolutePath().replace("'", "''");
+        try (Connection conn = DatabaseConnection.getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("VACUUM INTO '" + rutaEscapada + "';");
+        } catch (SQLException e) {
+            System.err.println("❌ Error en VACUUM INTO (" + destino.getAbsolutePath() + "): " + e.getMessage());
+            destino.delete();
+            return false;
+        }
+
+        if (!verificarIntegridad(destino)) {
+            System.err.println("❌ Falló PRAGMA integrity_check en respaldo: " + destino.getAbsolutePath());
+            destino.delete();
+            return false;
+        }
+
+        return true;
+    }
+
+    public boolean verificarIntegridad(File archivoBackup) {
+        if (archivoBackup == null || !archivoBackup.exists() || archivoBackup.length() == 0) {
+            return false;
+        }
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + archivoBackup.getAbsolutePath());
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("PRAGMA integrity_check;")) {
+            if (!rs.next()) {
+                return false;
+            }
+            String resultado = rs.getString(1);
+            return "ok".equalsIgnoreCase(resultado) && !rs.next();
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
+    public void rotarRespaldos(File carpeta, int maxConservar) {
+        if (carpeta == null || !carpeta.isDirectory() || maxConservar <= 0) {
+            return;
+        }
+        File[] archivos = carpeta.listFiles((dir, name) -> name.endsWith(".db"));
+        if (archivos == null || archivos.length <= maxConservar) {
+            return;
+        }
+        Arrays.sort(archivos, Comparator
+                .comparingLong(File::lastModified)
+                .thenComparing(File::getName)
+                .reversed());
+        for (int i = maxConservar; i < archivos.length; i++) {
+            archivos[i].delete();
+        }
+    }
+
     /**
-     * Verifica si la USB está conectada actualmente.
+     * Verifica si la USB configurada está conectada actualmente.
      */
     public boolean isUsbConectada() {
-        File unidad = new File(CARPETA_USB);
+        File unidad = new File(cargarConfiguracion().getRutaUsb());
         return unidad.exists() || (unidad.getParentFile() != null && unidad.getParentFile().exists());
     }
 

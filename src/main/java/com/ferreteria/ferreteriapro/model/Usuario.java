@@ -6,13 +6,19 @@ public class Usuario {
     private String passwordHash;
     private String nombre;
     private String rol;
+    private boolean debeCambiarPassword;
 
     public Usuario(int id, String usuario, String passwordHash, String nombre, String rol) {
+        this(id, usuario, passwordHash, nombre, rol, false);
+    }
+
+    public Usuario(int id, String usuario, String passwordHash, String nombre, String rol, boolean debeCambiarPassword) {
         this.id = id;
         this.usuario = usuario;
         this.passwordHash = passwordHash;
         this.nombre = nombre;
         this.rol = rol;
+        this.debeCambiarPassword = debeCambiarPassword;
     }
 
     public int getId() {
@@ -53,5 +59,13 @@ public class Usuario {
 
     public void setRol(String rol) {
         this.rol = rol;
+    }
+
+    public boolean isDebeCambiarPassword() {
+        return debeCambiarPassword;
+    }
+
+    public void setDebeCambiarPassword(boolean debeCambiarPassword) {
+        this.debeCambiarPassword = debeCambiarPassword;
     }
 }

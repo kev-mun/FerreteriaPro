@@ -17,6 +17,14 @@ public class AppPaths {
     private static final String APP_NAME = "FerreteriaPro";
 
     public static File getAppDir() {
+        String overrideDir = System.getProperty("ferreteria.app.dir");
+        if (overrideDir != null && !overrideDir.isBlank()) {
+            File appDir = new File(overrideDir);
+            if (!appDir.exists()) {
+                appDir.mkdirs();
+            }
+            return appDir;
+        }
         String baseDir = System.getenv("APPDATA");
         if (baseDir == null || baseDir.isBlank()) {
             baseDir = System.getProperty("user.home");
@@ -80,5 +88,9 @@ public class AppPaths {
             dir.mkdirs();
         }
         return dir;
+    }
+
+    public static File getConfigFile() {
+        return new File(getAppDir(), "config.properties");
     }
 }

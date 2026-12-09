@@ -74,11 +74,8 @@ public class ReporteService {
             document.close();
         }
 
-        // 2. Mover a Histórico en DB
-        entradaDAO.archivarHistorico(entradas);
-
-        // 3. Limpiar tabla activa
-        entradaDAO.limpiarEntradas();
+        // 2. Mover a Histórico en DB y limpiar tabla activa en una sola transacción
+        entradaDAO.archivarYLimpiar(entradas);
 
         return archivoReporte.getAbsolutePath();
     }

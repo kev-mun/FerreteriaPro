@@ -7,6 +7,7 @@ module com.ferreteria.ferreteriapro {
     requires org.controlsfx.controls;
     requires com.github.librepdf.openpdf;
     requires java.desktop;
+    requires jbcrypt;
 
     opens com.ferreteria.ferreteriapro to javafx.fxml;
     opens com.ferreteria.ferreteriapro.model to javafx.base;

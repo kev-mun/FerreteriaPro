@@ -41,12 +41,17 @@ public class ClienteDAO {
     }
 
     public void actualizarSaldo(int clienteId, double cambio) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            actualizarSaldo(conn, clienteId, cambio);
+        }
+    }
+
+    public int actualizarSaldo(Connection conn, int clienteId, double cambio) throws SQLException {
         String sql = "UPDATE clientes SET saldo_pendiente = saldo_pendiente + ? WHERE id = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setDouble(1, cambio);
             pstmt.setInt(2, clienteId);
-            pstmt.executeUpdate();
+            return pstmt.executeUpdate();
         }
     }
 

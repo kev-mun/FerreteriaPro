@@ -2,6 +2,7 @@ package com.ferreteria.ferreteriapro.dao;
 
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.model.Usuario;
+import org.mindrot.jbcrypt.BCrypt;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -12,27 +13,47 @@ import java.util.List;
 public class UsuarioDAO {
 
     public Usuario login(String username, String password) throws Exception {
-        String hash = hashPassword(password);
-        String sql = "SELECT * FROM usuarios WHERE usuario = ? AND password_hash = ?";
+        String sql = "SELECT * FROM usuarios WHERE usuario = ?";
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, username);
-            pstmt.setString(2, hash);
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
-                    return new Usuario(
-                            rs.getInt("id"),
-                            rs.getString("usuario"),
-                            rs.getString("password_hash"),
-                            rs.getString("nombre"),
-                            rs.getString("rol")
-                    );
+                    Usuario u = mapRow(rs);
+                    String storedHash = u.getPasswordHash();
+                    if (storedHash == null) {
+                        return null;
+                    }
+
+                    if (esHashBcrypt(storedHash)) {
+                        if (BCrypt.checkpw(password, storedHash)) {
+                            return u;
+                        }
+                    } else if (hashSha256(password).equalsIgnoreCase(storedHash)) {
+                        String nuevoHash = hashPassword(password);
+                        actualizarHash(conn, u.getId(), nuevoHash);
+                        u.setPasswordHash(nuevoHash);
+                        return u;
+                    }
                 }
             }
         }
         return null;
+    }
+
+    private static boolean esHashBcrypt(String hash) {
+        return hash.startsWith("$2a$") || hash.startsWith("$2b$") || hash.startsWith("$2y$");
+    }
+
+    private void actualizarHash(Connection conn, int userId, String nuevoHash) throws SQLException {
+        String sql = "UPDATE usuarios SET password_hash = ? WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, nuevoHash);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        }
     }
 
     public List<Usuario> listarTodo() throws SQLException {
@@ -42,16 +63,26 @@ public class UsuarioDAO {
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
-                lista.add(new Usuario(
-                        rs.getInt("id"),
-                        rs.getString("usuario"),
-                        rs.getString("password_hash"),
-                        rs.getString("nombre"),
-                        rs.getString("rol")
-                ));
+                lista.add(mapRow(rs));
             }
         }
         return lista;
+    }
+
+    private Usuario mapRow(ResultSet rs) throws SQLException {
+        boolean debeCambiar = false;
+        try {
+            debeCambiar = rs.getInt("debe_cambiar_password") == 1;
+        } catch (SQLException ignored) {
+        }
+        return new Usuario(
+                rs.getInt("id"),
+                rs.getString("usuario"),
+                rs.getString("password_hash"),
+                rs.getString("nombre"),
+                rs.getString("rol"),
+                debeCambiar
+        );
     }
 
     public void guardar(Usuario u, String passwordPlana) throws SQLException {
@@ -72,7 +103,7 @@ public class UsuarioDAO {
         boolean cambiarPass = nuevaPasswordPlana != null && !nuevaPasswordPlana.trim().isEmpty();
         
         if (cambiarPass) {
-            sql = "UPDATE usuarios SET usuario = ?, password_hash = ?, nombre = ?, rol = ? WHERE id = ?";
+            sql = "UPDATE usuarios SET usuario = ?, password_hash = ?, nombre = ?, rol = ?, debe_cambiar_password = 0 WHERE id = ?";
         } else {
             sql = "UPDATE usuarios SET usuario = ?, nombre = ?, rol = ? WHERE id = ?";
         }
@@ -94,6 +125,16 @@ public class UsuarioDAO {
         }
     }
 
+    public void cambiarPassword(int id, String nuevaPasswordPlana) throws SQLException {
+        String sql = "UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, hashPassword(nuevaPasswordPlana));
+            pstmt.setInt(2, id);
+            pstmt.executeUpdate();
+        }
+    }
+
     public void eliminar(int id) throws SQLException {
         String sql = "DELETE FROM usuarios WHERE id = ?";
         try (Connection conn = DatabaseConnection.getConnection();
@@ -104,6 +145,10 @@ public class UsuarioDAO {
     }
 
     public static String hashPassword(String password) {
+        return BCrypt.hashpw(password, BCrypt.gensalt(10));
+    }
+
+    private static String hashSha256(String password) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] encodedhash = digest.digest(password.getBytes(StandardCharsets.UTF_8));

@@ -18,6 +18,7 @@ import javafx.stage.Stage;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -519,14 +520,17 @@ public class VentaFlotanteController {
         String fecha = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         String usuarioActual = Session.getCurrentUser() != null ? Session.getCurrentUser().getNombre() : "Desconocido";
         try {
+            List<Venta> ventas = new ArrayList<>();
+            for (CarritoItem item : carritoItems) {
+                Producto p = item.getProducto();
+                ventas.add(new Venta(fecha, p.getCodigo(), p.getNombre(),
+                        item.getCantidad(), item.getSubtotal(), metodo, p.getPrecioCompra(), usuarioActual, cId,
+                        cNombre));
+            }
+            service.procesarCobroCarrito(ventas);
             for (CarritoItem item : carritoItems) {
                 Producto p = item.getProducto();
                 p.setStock(p.getStock() - item.getCantidad());
-                service.editarProducto(p);
-                Venta v = new Venta(fecha, p.getCodigo(), p.getNombre(),
-                        item.getCantidad(), item.getSubtotal(), metodo, p.getPrecioCompra(), usuarioActual, cId,
-                        cNombre);
-                service.registrarVenta(v);
             }
 
             // ── 5. Oferta de comprobante de control interno ──────────────────

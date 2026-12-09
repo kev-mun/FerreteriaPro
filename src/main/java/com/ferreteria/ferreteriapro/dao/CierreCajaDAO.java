@@ -50,19 +50,26 @@ public class CierreCajaDAO {
 
     /** Guarda o actualiza un cierre ya procesado. */
     public void guardar(CierreCaja c) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            guardar(conn, c);
+        }
+    }
+
+    /** Guarda o actualiza un cierre usando una conexión existente (transaccional). */
+    public void guardar(Connection conn, CierreCaja c) throws SQLException {
         String hoy = (c.getFecha() != null && !c.getFecha().isEmpty()) ? c.getFecha() : java.time.LocalDate.now().toString();
         String hoyHora = java.time.LocalDateTime.now().toString();
 
-        // Buscar si existe un registro para esta fecha
-        String sqlCheck = "SELECT id FROM cierres_caja WHERE fecha = ? OR fecha LIKE ? ORDER BY id DESC LIMIT 1";
-        Integer idExistente = null;
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sqlCheck)) {
-            ps.setString(1, hoy);
-            ps.setString(2, hoy + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    idExistente = rs.getInt("id");
+        Integer idExistente = c.getId() > 0 ? c.getId() : null;
+        if (idExistente == null) {
+            String sqlCheck = "SELECT id FROM cierres_caja WHERE fecha = ? OR fecha LIKE ? ORDER BY id DESC LIMIT 1";
+            try (PreparedStatement ps = conn.prepareStatement(sqlCheck)) {
+                ps.setString(1, hoy);
+                ps.setString(2, hoy + "%");
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        idExistente = rs.getInt("id");
+                    }
                 }
             }
         }
@@ -71,8 +78,7 @@ public class CierreCajaDAO {
             String sqlUpdate = "UPDATE cierres_caja SET total_ventas = ?, total_costos = ?, ganancia = ?, " +
                     "efectivo = ?, transferencia = ?, estado = ?, base_inicial = ?, base_siguiente = ?, fecha_cierre = ? " +
                     "WHERE id = ?";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement pstmt = conn.prepareStatement(sqlUpdate)) {
+            try (PreparedStatement pstmt = conn.prepareStatement(sqlUpdate)) {
                 pstmt.setDouble(1, c.getTotalVentas());
                 pstmt.setDouble(2, c.getTotalCostos());
                 pstmt.setDouble(3, c.getGanancia());
@@ -90,8 +96,7 @@ public class CierreCajaDAO {
                     "(fecha, total_ventas, total_costos, ganancia, efectivo, transferencia, estado, base_inicial, base_siguiente, fecha_cierre) "
                     +
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            try (Connection conn = DatabaseConnection.getConnection();
-                 PreparedStatement pstmt = conn.prepareStatement(sqlInsert)) {
+            try (PreparedStatement pstmt = conn.prepareStatement(sqlInsert)) {
                 pstmt.setString(1, hoy);
                 pstmt.setDouble(2, c.getTotalVentas());
                 pstmt.setDouble(3, c.getTotalCostos());
@@ -168,6 +173,10 @@ public class CierreCajaDAO {
     public void abrirTurno(double baseInicial) throws SQLException {
         CierreCaja existente = obtenerTurnoAbierto();
         if (existente != null) {
+            String hoy = java.time.LocalDate.now().toString();
+            if (existente.getFecha() != null && !existente.getFecha().startsWith(hoy)) {
+                throw new SQLException("Existe un turno abierto pendiente de cierre de la fecha: " + existente.getFecha());
+            }
             return; // Ya hay turno abierto para hoy, no duplicar
         }
 
@@ -212,24 +221,19 @@ public class CierreCajaDAO {
     }
 
     /**
-     * Retorna el turno ABIERTO de hoy (si existe), o null.
-     * Busca si existe un registro de apertura de caja para el día de hoy cuyo estado sea ABIERTO/ABIERTA (o fecha_cierre IS NULL).
+     * Retorna el último turno ABIERTO de cualquier fecha (si existe), o null.
+     * Busca un registro cuyo estado sea ABIERTO/ABIERTA (o fecha_cierre IS NULL) y no esté CERRADO/CERRADA.
      */
     public CierreCaja obtenerTurnoAbierto() throws SQLException {
-        String hoy = java.time.LocalDate.now().toString();
         String sql = "SELECT * FROM cierres_caja " +
-                "WHERE (fecha = ? OR fecha LIKE ?) " +
-                "AND (UPPER(COALESCE(estado, '')) IN ('ABIERTO', 'ABIERTA') OR fecha_cierre IS NULL) " +
+                "WHERE (UPPER(COALESCE(estado, '')) IN ('ABIERTO', 'ABIERTA') OR fecha_cierre IS NULL) " +
                 "AND UPPER(COALESCE(estado, '')) NOT IN ('CERRADO', 'CERRADA') " +
                 "ORDER BY id DESC LIMIT 1";
         try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, hoy);
-            ps.setString(2, hoy + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next())
-                    return mapRow(rs);
-            }
+                Statement stmt = conn.createStatement();
+                ResultSet rs = stmt.executeQuery(sql)) {
+            if (rs.next())
+                return mapRow(rs);
         }
         return null;
     }
