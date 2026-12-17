@@ -1,0 +1,2 @@
+V001__baseline.sql
+V002__columnas_legacy.sql

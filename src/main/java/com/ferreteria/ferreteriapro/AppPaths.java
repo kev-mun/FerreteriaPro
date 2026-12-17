@@ -101,4 +101,8 @@ public class AppPaths {
         }
         return dir;
     }
+
+    public static File getPreMigracionBackupsDir() {
+        return getBackupsSubdir("pre-migracion");
+    }
 }

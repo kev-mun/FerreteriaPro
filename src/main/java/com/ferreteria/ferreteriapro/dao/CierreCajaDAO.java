@@ -2,54 +2,14 @@ package com.ferreteria.ferreteriapro.dao;
 
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.model.CierreCaja;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class CierreCajaDAO {
 
-    private static final Logger log = LoggerFactory.getLogger(CierreCajaDAO.class);
-
     public CierreCajaDAO() {
-        String sql = "CREATE TABLE IF NOT EXISTS cierres_caja (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                "fecha TEXT, " +
-                "total_ventas REAL, " +
-                "total_costos REAL, " +
-                "ganancia REAL, " +
-                "efectivo REAL, " +
-                "transferencia REAL, " +
-                "estado TEXT, " +
-                "base_inicial REAL, " +
-                "base_siguiente REAL" +
-                ")";
-        try (Connection conn = DatabaseConnection.getConnection();
-                Statement stmt = conn.createStatement()) {
-            stmt.execute(sql);
-
-            // Migrar columnas si la tabla ya existía sin ellas
-            try {
-                stmt.execute("ALTER TABLE cierres_caja ADD COLUMN estado TEXT DEFAULT 'CERRADO'");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.execute("ALTER TABLE cierres_caja ADD COLUMN base_inicial REAL DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.execute("ALTER TABLE cierres_caja ADD COLUMN base_siguiente REAL DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.execute("ALTER TABLE cierres_caja ADD COLUMN fecha_cierre TEXT");
-            } catch (SQLException ignored) {
-            }
-
-        } catch (SQLException e) {
-            log.error("Error al inicializar/migrar tabla cierres_caja", e);
-        }
+        // La creación y migración del esquema vive en Migrador (V001__baseline.sql / V002__columnas_legacy.sql).
     }
 
     /** Guarda o actualiza un cierre ya procesado. */

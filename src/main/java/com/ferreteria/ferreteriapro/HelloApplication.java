@@ -3,6 +3,7 @@ package com.ferreteria.ferreteriapro;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -39,11 +40,28 @@ public class HelloApplication extends Application {
 
             log.info("Aplicación iniciada con éxito.");
 
+        } catch (IllegalStateException e) {
+            log.error("Error de migración o inicialización de base de datos", e);
+            mostrarErrorCritico("Error de Base de Datos",
+                    "No se pudo actualizar la base de datos. Se revirtieron los cambios para proteger sus datos.\n"
+                            + "Si existía información previa, se guardó un respaldo en: "
+                            + AppPaths.getPreMigracionBackupsDir().getAbsolutePath()
+                            + "\n\nDetalle: " + e.getMessage());
         } catch (IOException e) {
             log.error("Error crítico: No se pudo cargar la interfaz inicial FXML", e);
+            mostrarErrorCritico("Error de Interfaz", "No se pudo cargar la pantalla de inicio: " + e.getMessage());
         } catch (Exception e) {
             log.error("Error inesperado al iniciar la aplicación", e);
+            mostrarErrorCritico("Error Inesperado", "Ocurrió un error al iniciar la aplicación: " + e.getMessage());
         }
+    }
+
+    private void mostrarErrorCritico(String titulo, String mensaje) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle(titulo);
+        alert.setHeaderText(null);
+        alert.setContentText(mensaje);
+        alert.showAndWait();
     }
 
     public static void main(String[] args) {

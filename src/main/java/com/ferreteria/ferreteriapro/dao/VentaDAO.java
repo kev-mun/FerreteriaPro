@@ -13,32 +13,6 @@ public class VentaDAO {
     private static final Logger log = LoggerFactory.getLogger(VentaDAO.class);
 
     public VentaDAO() {
-        try (Connection conn = DatabaseConnection.getConnection();
-                Statement stmt = conn.createStatement()) {
-
-            // Verificación y creación de columnas necesarias
-            try {
-                stmt.execute("ALTER TABLE ventas ADD COLUMN costo_unitario REAL DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.execute("ALTER TABLE ventas ADD COLUMN estado TEXT DEFAULT 'ACTIVA'");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.execute("ALTER TABLE historico_ventas ADD COLUMN estado TEXT DEFAULT 'ACTIVA'");
-            } catch (SQLException ignored) {
-            }
-
-            // Tabla de notificaciones para auditoría
-            stmt.execute("CREATE TABLE IF NOT EXISTS notificaciones (" +
-                    "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    "mensaje TEXT, " +
-                    "fecha DATETIME DEFAULT CURRENT_TIMESTAMP)");
-
-        } catch (SQLException e) {
-            log.error("Error al inicializar/migrar tabla ventas", e);
-        }
     }
 
     public void guardar(Venta v) throws SQLException {
