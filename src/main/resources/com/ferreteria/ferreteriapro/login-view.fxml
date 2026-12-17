@@ -29,7 +29,7 @@
                 <Label text="●" style="-fx-text-fill: #10b981; -fx-font-size: 12px;"/>
                 <Label text="Servidor Central Conectado" style="-fx-text-fill: #94a3b8; -fx-font-size: 11px;"/>
             </HBox>
-            <Label text="v2.4.0 (Build 2026)" styleClass="login-server-pill"/>
+            <Label fx:id="lblVersion" text="v1.0-SNAPSHOT" styleClass="login-server-pill"/>
         </HBox>
     </HBox>
 

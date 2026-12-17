@@ -23,8 +23,17 @@ public class LoginController {
     private PasswordField txtPassword;
     @FXML
     private Label lblMensaje;
+    @FXML
+    private Label lblVersion;
 
     private final com.ferreteria.ferreteriapro.service.UsuarioService usuarioService = new com.ferreteria.ferreteriapro.service.UsuarioService();
+
+    @FXML
+    public void initialize() {
+        if (lblVersion != null) {
+            lblVersion.setText(VersionInfo.getVersionEtiqueta());
+        }
+    }
 
     @FXML
     protected void onLoginClick() {
