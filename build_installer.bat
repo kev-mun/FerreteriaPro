@@ -24,6 +24,7 @@ jpackage --type exe ^
   --input "target" ^
   --main-jar "ferreteria-pro-%POM_VERSION%.jar" ^
   --main-class "com.ferreteria.ferreteriapro.Launcher" ^
+  --java-options "--enable-native-access=ALL-UNNAMED" ^
   --win-shortcut --win-menu --win-dir-chooser ^
   --icon "src/main/resources/com/ferreteria/ferreteriapro/icon.ico"
 

@@ -178,6 +178,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
                 <configuration>
+                    <argLine>--enable-native-access=ALL-UNNAMED,org.xerial.sqlitejdbc</argLine>
                     <systemPropertyVariables>
                         <ferreteria.logs.dir>${project.build.directory}/test-logs</ferreteria.logs.dir>
                     </systemPropertyVariables>
