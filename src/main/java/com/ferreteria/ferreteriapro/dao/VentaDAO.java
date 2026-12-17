@@ -2,11 +2,15 @@ package com.ferreteria.ferreteriapro.dao;
 
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.model.Venta;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class VentaDAO {
+
+    private static final Logger log = LoggerFactory.getLogger(VentaDAO.class);
 
     public VentaDAO() {
         try (Connection conn = DatabaseConnection.getConnection();
@@ -33,7 +37,7 @@ public class VentaDAO {
                     "fecha DATETIME DEFAULT CURRENT_TIMESTAMP)");
 
         } catch (SQLException e) {
-            e.printStackTrace();
+            log.error("Error al inicializar/migrar tabla ventas", e);
         }
     }
 
@@ -230,12 +234,12 @@ public class VentaDAO {
                 conn.commit();
                 return true;
             } catch (SQLException e) {
+                log.error("Error al revertir venta id={}", v.getId(), e);
                 conn.rollback();
-                e.printStackTrace();
                 return false;
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            log.error("Error de conexión al revertir venta id={}", v.getId(), e);
             return false;
         }
     }

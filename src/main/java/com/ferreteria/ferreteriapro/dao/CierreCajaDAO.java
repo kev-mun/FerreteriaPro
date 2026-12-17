@@ -2,11 +2,15 @@ package com.ferreteria.ferreteriapro.dao;
 
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import com.ferreteria.ferreteriapro.model.CierreCaja;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class CierreCajaDAO {
+
+    private static final Logger log = LoggerFactory.getLogger(CierreCajaDAO.class);
 
     public CierreCajaDAO() {
         String sql = "CREATE TABLE IF NOT EXISTS cierres_caja (" +
@@ -44,7 +48,7 @@ public class CierreCajaDAO {
             }
 
         } catch (SQLException e) {
-            e.printStackTrace();
+            log.error("Error al inicializar/migrar tabla cierres_caja", e);
         }
     }
 

@@ -5,8 +5,12 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class DatabaseConnection {
+
+    private static final Logger log = LoggerFactory.getLogger(DatabaseConnection.class);
 
     public static String getDatabasePath() {
         String override = System.getProperty("ferreteria.db.path");
@@ -248,11 +252,10 @@ public class DatabaseConnection {
                     );
                     """);
 
-            System.out.println("✅ Base de datos configurada correctamente.");
+            log.info("Base de datos configurada correctamente en {}", getDatabasePath());
 
         } catch (SQLException e) {
-            System.err.println("❌ Error al configurar la base de datos: " + e.getMessage());
-            e.printStackTrace();
+            log.error("Error al configurar la base de datos", e);
         }
     }
 }

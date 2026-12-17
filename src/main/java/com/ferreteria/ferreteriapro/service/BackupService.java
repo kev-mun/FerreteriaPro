@@ -4,6 +4,8 @@ import com.ferreteria.ferreteriapro.AppPaths;
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -21,6 +23,8 @@ import java.util.Comparator;
 import java.util.Properties;
 
 public class BackupService {
+
+    private static final Logger log = LoggerFactory.getLogger(BackupService.class);
 
     private static final String NOMBRE_CARPETA_DRIVE = "drive";
     private static final String NOMBRE_CARPETA_PENDIENTES = "pendientes_usb";
@@ -82,7 +86,7 @@ public class BackupService {
             try (FileInputStream fis = new FileInputStream(configFile)) {
                 props.load(fis);
             } catch (IOException e) {
-                System.err.println("⚠️ No se pudo leer config.properties, usando valores por defecto: " + e.getMessage());
+                log.warn("No se pudo leer config.properties, usando valores por defecto", e);
             }
         } else {
             props.setProperty(PROP_USB_RUTA, DEFAULT_CARPETA_USB);
@@ -90,7 +94,7 @@ public class BackupService {
             try (FileOutputStream fos = new FileOutputStream(configFile)) {
                 props.store(fos, "Configuracion de FerreteriaPro");
             } catch (IOException e) {
-                System.err.println("⚠️ No se pudo crear config.properties por defecto: " + e.getMessage());
+                log.warn("No se pudo crear config.properties por defecto", e);
             }
         }
 
@@ -175,6 +179,7 @@ public class BackupService {
 
         File archivoOrigen = new File(DatabaseConnection.getDatabasePath());
         if (!archivoOrigen.exists()) {
+            log.error("No se encontró el archivo de base de datos origen para respaldo: {}", archivoOrigen.getAbsolutePath());
             return new ResultadoRespaldo(false, false, false, false, null, null, null);
         }
 
@@ -189,7 +194,7 @@ public class BackupService {
         if (ejecutarVacuumYVerificar(archivoDrive)) {
             exitoDrive = true;
             rotarRespaldos(carpetaDrive, config.getRetencion());
-            System.out.println("✅ Respaldo en Drive completado y verificado: " + archivoDrive.getAbsolutePath());
+            log.info("Respaldo en Drive completado y verificado: {}", archivoDrive.getAbsolutePath());
         } else {
             archivoDrive = null;
         }
@@ -205,7 +210,7 @@ public class BackupService {
                 exitoUsb = true;
                 archivoUsb = destinoUsb;
                 rotarRespaldos(unidadUsb, config.getRetencion());
-                System.out.println("✅ Respaldo en USB completado y verificado: " + destinoUsb.getAbsolutePath());
+                log.info("Respaldo en USB completado y verificado: {}", destinoUsb.getAbsolutePath());
             }
         } else {
             usbConectada = false;
@@ -214,7 +219,7 @@ public class BackupService {
                 exitoUsb = true;
                 archivoPendiente = destinoPendiente;
                 rotarRespaldos(carpetaPendientes, config.getRetencion());
-                System.out.println("⚠️ USB no conectada. Respaldo verificado en pendientes: " + destinoPendiente.getAbsolutePath());
+                log.info("USB no conectada. Respaldo guardado y verificado en pendientes: {}", destinoPendiente.getAbsolutePath());
             }
         }
 
@@ -223,7 +228,7 @@ public class BackupService {
 
     private boolean ejecutarVacuumYVerificar(File destino) {
         if (destino.exists() && !destino.delete()) {
-            System.err.println("❌ No se pudo reemplazar respaldo previo: " + destino.getAbsolutePath());
+            log.error("No se pudo reemplazar respaldo previo: {}", destino.getAbsolutePath());
             return false;
         }
 
@@ -232,13 +237,13 @@ public class BackupService {
              Statement stmt = conn.createStatement()) {
             stmt.execute("VACUUM INTO '" + rutaEscapada + "';");
         } catch (SQLException e) {
-            System.err.println("❌ Error en VACUUM INTO (" + destino.getAbsolutePath() + "): " + e.getMessage());
+            log.error("Error ejecutando VACUUM INTO hacia {}", destino.getAbsolutePath(), e);
             destino.delete();
             return false;
         }
 
         if (!verificarIntegridad(destino)) {
-            System.err.println("❌ Falló PRAGMA integrity_check en respaldo: " + destino.getAbsolutePath());
+            log.error("Falló PRAGMA integrity_check en respaldo {}", destino.getAbsolutePath());
             destino.delete();
             return false;
         }

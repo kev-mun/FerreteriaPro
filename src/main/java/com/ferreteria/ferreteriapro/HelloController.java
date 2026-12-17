@@ -42,8 +42,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.List;
 import javafx.application.Platform;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class HelloController {
+    private static final Logger log = LoggerFactory.getLogger(HelloController.class);
     private boolean mostrandoAlertaProveedor = false;
 
     @FXML
@@ -179,8 +182,7 @@ public class HelloController {
             // Verificar si hay caja activa hoy o solicitar apertura
             Platform.runLater(this::verificarBaseInicial);
         } catch (Exception e) {
-            System.err.println("❌ Error en initialize de HelloController: " + e.getMessage());
-            e.printStackTrace();
+            log.error("Error en initialize de HelloController", e);
             // Mostrar alerta visual del error
             Platform.runLater(() -> {
                 Alert a = new Alert(Alert.AlertType.ERROR);
@@ -222,7 +224,7 @@ public class HelloController {
             stage.setScene(scene);
             stage.centerOnScreen();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al cerrar sesión y volver al login", e);
         }
     }
 
@@ -432,7 +434,7 @@ public class HelloController {
         try {
             comboProveedorGestion.setItems(listaProveedores);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al configurar combo de proveedores", e);
         }
     }
 
@@ -762,7 +764,7 @@ public class HelloController {
             }
             verificarStockBajo();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al cargar datos de productos", e);
         }
     }
 
@@ -1039,7 +1041,7 @@ public class HelloController {
             listaEntradas.setAll(service.obtenerEntradas());
             tablaEntradas.setItems(listaEntradas);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al actualizar historial de compras", e);
         }
     }
 
@@ -1086,7 +1088,7 @@ public class HelloController {
             tablaVentas.setItems(listaVentas);
             tablaVentas.refresh();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al actualizar historial de ventas", e);
         }
     }
 
@@ -1162,7 +1164,7 @@ public class HelloController {
                 new ProcessBuilder("notepad.exe", archivo.getAbsolutePath()).start();
             }
         } catch (IOException e) {
-            System.err.println("No se pudo generar la nota de crédito: " + e.getMessage());
+            log.error("No se pudo generar la nota de crédito para venta #{}", v.getId(), e);
         }
     }
 
@@ -1173,7 +1175,7 @@ public class HelloController {
             // tablaProveedores.setItems(listaProveedores); // Ya está seteado si se hizo en
             // initialize
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al actualizar lista de proveedores", e);
         }
     }
 
@@ -1364,7 +1366,7 @@ public class HelloController {
                 return true;
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al validar si la caja está abierta", e);
         }
 
         // Si la caja no está abierta en memoria ni en BD, o hay turno huérfano, resolver antes de vender
@@ -1399,7 +1401,7 @@ public class HelloController {
                     this.baseInicial = turnoAbierto.getBaseInicial();
                     this.cajaAbierta = true;
                     actualizarHistorial();
-                    System.out.println("✅ El turno ya se encuentra ABIERTO para hoy con base inicial: $" + this.baseInicial);
+                    log.info("Turno ya abierto para hoy con base inicial: {}", this.baseInicial);
                     return; // Ingreso directo al panel principal con normalidad
                 }
             }
@@ -1427,8 +1429,7 @@ public class HelloController {
                     try {
                         service.abrirTurno(this.baseInicial);
                     } catch (Exception ex) {
-                        System.err.println("⚠️ Error al persistir abrirTurno en BD: " + ex.getMessage());
-                        ex.printStackTrace();
+                        log.error("Error al persistir abrirTurno en BD", ex);
                     }
                     this.cajaAbierta = true;
                     confirmado = true;
@@ -1453,8 +1454,7 @@ public class HelloController {
                 }
             }
         } catch (Exception e) {
-            System.err.println("❌ Error al verificar estado de caja y apertura: " + e.getMessage());
-            e.printStackTrace();
+            log.error("Error al verificar estado de caja y apertura", e);
         }
     }
 
@@ -1681,7 +1681,7 @@ public class HelloController {
                         listaClientes.setAll(service.buscarClientes(newText.trim()));
                     }
                 } catch (Exception e) {
-                    System.err.println("Error al buscar cliente: " + e.getMessage());
+                    log.error("Error al buscar cliente con término '{}'", newText, e);
                 }
             });
         }

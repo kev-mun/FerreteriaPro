@@ -8,6 +8,9 @@ module com.ferreteria.ferreteriapro {
     requires com.github.librepdf.openpdf;
     requires java.desktop;
     requires jbcrypt;
+    requires org.slf4j;
+    requires ch.qos.logback.classic;
+    requires ch.qos.logback.core;
 
     opens com.ferreteria.ferreteriapro to javafx.fxml;
     opens com.ferreteria.ferreteriapro.model to javafx.base;

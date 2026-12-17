@@ -6,12 +6,15 @@ import com.ferreteria.ferreteriapro.model.CierreCaja;
 import com.ferreteria.ferreteriapro.model.EntradaInventario;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.List;
 
 public class ReporteService {
+    private static final Logger log = LoggerFactory.getLogger(ReporteService.class);
     private final CierreCajaDAO cierreCajaDAO = new CierreCajaDAO();
     private final EntradaDAO entradaDAO = new EntradaDAO();
 
@@ -76,6 +79,8 @@ public class ReporteService {
 
         // 2. Mover a Histórico en DB y limpiar tabla activa en una sola transacción
         entradaDAO.archivarYLimpiar(entradas);
+        log.info("Cierre mensual de compras completado: {} entradas archivadas. PDF={}",
+                entradas.size(), archivoReporte.getAbsolutePath());
 
         return archivoReporte.getAbsolutePath();
     }
@@ -102,5 +107,6 @@ public class ReporteService {
 
     public void abrirTurno(double baseInicial) throws Exception {
         cierreCajaDAO.abrirTurno(baseInicial);
+        log.info("Apertura de caja registrada con base inicial: {}", baseInicial);
     }
 }

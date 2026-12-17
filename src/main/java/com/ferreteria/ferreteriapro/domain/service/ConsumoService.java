@@ -5,6 +5,8 @@ import com.ferreteria.ferreteriapro.domain.model.ConsumoInterno;
 import com.ferreteria.ferreteriapro.domain.port.in.ConsumoServicePort;
 import com.ferreteria.ferreteriapro.domain.port.out.ConsumoRepositoryPort;
 import com.ferreteria.ferreteriapro.domain.port.out.ProductoRepositoryPort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -17,6 +19,8 @@ import java.util.List;
  * Solo depende de interfaces (puertos), nunca de implementaciones concretas.
  */
 public class ConsumoService implements ConsumoServicePort {
+
+    private static final Logger log = LoggerFactory.getLogger(ConsumoService.class);
 
     private final ConsumoRepositoryPort consumoRepository;
     private final ProductoRepositoryPort productoRepository;
@@ -61,14 +65,16 @@ public class ConsumoService implements ConsumoServicePort {
             consumoRepository.guardar(conn, consumo);
 
             conn.commit();
-            System.out.println("✅ Consumo interno registrado correctamente. Nuevo stock: " + nuevoStock);
+            log.info("Consumo interno registrado: producto={} cant={} motivo={} nuevoStock={}",
+                    consumo.getProductoCodigo(), consumo.getCantidad(), consumo.getMotivo(), nuevoStock);
 
         } catch (Exception e) {
+            log.error("Error al registrar consumo interno para producto {}", consumo.getProductoCodigo(), e);
             if (conn != null) {
                 try {
                     conn.rollback();
                 } catch (SQLException rollbackEx) {
-                    System.err.println("❌ Error en rollback: " + rollbackEx.getMessage());
+                    log.error("Error en rollback de consumo interno", rollbackEx);
                 }
             }
             throw e;
@@ -78,7 +84,7 @@ public class ConsumoService implements ConsumoServicePort {
                     conn.setAutoCommit(true);
                     conn.close();
                 } catch (SQLException closeEx) {
-                    System.err.println("❌ Error al cerrar conexión: " + closeEx.getMessage());
+                    log.error("Error al cerrar conexión en ConsumoService", closeEx);
                 }
             }
         }

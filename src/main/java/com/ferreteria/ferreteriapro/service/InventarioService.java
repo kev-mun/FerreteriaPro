@@ -11,6 +11,8 @@ import com.ferreteria.ferreteriapro.model.Proveedor;
 import com.ferreteria.ferreteriapro.model.CierreCaja;
 import com.ferreteria.ferreteriapro.model.Cliente;
 import com.ferreteria.ferreteriapro.model.Abono;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -18,6 +20,7 @@ import java.sql.SQLException;
 import java.util.List;
 
 public class InventarioService {
+    private static final Logger log = LoggerFactory.getLogger(InventarioService.class);
     private final ProductoDAO productoDAO = new ProductoDAO();
     private final EntradaDAO entradaDAO = new EntradaDAO();
     private final ProveedorDAO proveedorDAO = new ProveedorDAO();
@@ -60,11 +63,15 @@ public class InventarioService {
             }
 
             conn.commit();
+            log.info("Entrada de inventario registrada: producto={} cant={} costo={} proveedor={}",
+                    e.getProductoCodigo(), e.getCantidad(), e.getCostoUnitario(), e.getProveedor());
         } catch (Exception ex) {
+            log.error("Error al registrar entrada de inventario para producto {}", e.getProductoCodigo(), ex);
             if (conn != null) {
                 try {
                     conn.rollback();
-                } catch (SQLException ignored) {
+                } catch (SQLException rollbackEx) {
+                    log.error("Error durante rollback de entrada de inventario", rollbackEx);
                 }
             }
             throw ex;
@@ -104,11 +111,15 @@ public class InventarioService {
             }
 
             conn.commit();
+            log.info("Entrada de inventario editada: id={} producto={} cantAnterior={} cantNueva={}",
+                    nueva.getId(), nueva.getProductoCodigo(), cantidadAnterior, nueva.getCantidad());
         } catch (Exception ex) {
+            log.error("Error al editar entrada de inventario id={}", nueva.getId(), ex);
             if (conn != null) {
                 try {
                     conn.rollback();
-                } catch (SQLException ignored) {
+                } catch (SQLException rollbackEx) {
+                    log.error("Error durante rollback de edición de entrada", rollbackEx);
                 }
             }
             throw ex;

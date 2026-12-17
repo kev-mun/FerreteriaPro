@@ -5,9 +5,13 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.IOException;
 
 public class HelloApplication extends Application {
+    private static final Logger log = LoggerFactory.getLogger(HelloApplication.class);
+
     @Override
     public void start(Stage stage) throws Exception {
         try {
@@ -33,15 +37,12 @@ public class HelloApplication extends Application {
 
             stage.show();
 
-            System.out.println("🚀 Aplicación iniciada con éxito.");
+            log.info("Aplicación iniciada con éxito.");
 
         } catch (IOException e) {
-            System.err.println("❌ Error crítico: No se pudo cargar el archivo hello-view.fxml.");
-            System.err.println("Verifica que el archivo esté en src/main/resources/com/ferreteria/ferreteriapro/");
-            e.printStackTrace();
+            log.error("Error crítico: No se pudo cargar la interfaz inicial FXML", e);
         } catch (Exception e) {
-            System.err.println("❌ Ocurrió un error inesperado al iniciar:");
-            e.printStackTrace();
+            log.error("Error inesperado al iniciar la aplicación", e);
         }
     }
 

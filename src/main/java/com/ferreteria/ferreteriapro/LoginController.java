@@ -8,10 +8,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
 
 public class LoginController {
+
+    private static final Logger log = LoggerFactory.getLogger(LoginController.class);
 
     @FXML
     private TextField txtUsuario;
@@ -46,7 +50,7 @@ public class LoginController {
             }
         } catch (Exception e) {
             lblMensaje.setText("Error al conectar con la base de datos.");
-            e.printStackTrace();
+            log.error("Error durante el proceso de login para usuario={}", user, e);
         }
     }
 
@@ -120,7 +124,7 @@ public class LoginController {
             stage.centerOnScreen();
         } catch (Exception e) {
             lblMensaje.setText("Error al cargar la interfaz principal.");
-            e.printStackTrace();
+            log.error("Error al cargar la interfaz principal hello-view.fxml", e);
         }
     }
 }

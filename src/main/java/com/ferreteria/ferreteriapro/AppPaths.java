@@ -93,4 +93,12 @@ public class AppPaths {
     public static File getConfigFile() {
         return new File(getAppDir(), "config.properties");
     }
+
+    public static File getLogsDir() {
+        File dir = new File(getAppDir(), "logs");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
 }

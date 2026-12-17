@@ -8,6 +8,8 @@ import com.ferreteria.ferreteriapro.dao.VentaDAO;
 import com.ferreteria.ferreteriapro.model.Abono;
 import com.ferreteria.ferreteriapro.model.CierreCaja;
 import com.ferreteria.ferreteriapro.model.Venta;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -23,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 public class CajaService {
+
+    private static final Logger log = LoggerFactory.getLogger(CajaService.class);
 
     private final VentaDAO ventaDAO = new VentaDAO();
     private final AbonoDAO abonoDAO = new AbonoDAO();
@@ -170,12 +174,16 @@ public class CajaService {
             cierreCajaDAO.guardar(conn, cierre);
 
             conn.commit();
+            log.info("Cierre de caja completado para fecha {}. Ventas: {}, BaseInicial: {}, BaseSiguiente: {}, Retiro: {}",
+                    fechaTurno, resumenFinal.getTotalVentas(), baseInicial, baseSiguiente, resumenFinal.getEfectivoRetirado());
             return resumenFinal;
         } catch (Exception e) {
+            log.error("Error al cerrar caja para fecha {}", fechaTurno, e);
             if (conn != null) {
                 try {
                     conn.rollback();
-                } catch (SQLException ignored) {
+                } catch (SQLException rollbackEx) {
+                    log.error("Error durante rollback de cierre de caja", rollbackEx);
                 }
             }
             throw e;

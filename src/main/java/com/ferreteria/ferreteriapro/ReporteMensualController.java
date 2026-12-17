@@ -13,6 +13,8 @@ import javafx.stage.Stage;
 import javafx.scene.chart.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.FileChooser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -21,6 +23,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class ReporteMensualController {
+
+    private static final Logger log = LoggerFactory.getLogger(ReporteMensualController.class);
 
     private final Stage stage;
     private final InventarioService service;
@@ -58,7 +62,7 @@ public class ReporteMensualController {
             stage.show();
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al cargar datos del reporte mensual {}", mesAno, e);
             Alert a = new Alert(Alert.AlertType.ERROR);
             a.setContentText("Error al cargar datos: " + e.getMessage());
             a.showAndWait();
@@ -285,7 +289,7 @@ public class ReporteMensualController {
             alert.setContentText("PDF generado en: " + file.getAbsolutePath());
             alert.showAndWait();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error al exportar reporte mensual {} a PDF", mesAno, e);
         }
     }
 }
