@@ -384,11 +384,14 @@ public class VentaFlotanteController {
 
         double total = carritoItems.stream().mapToDouble(item -> item.getSubtotal()).sum();
 
-        // Advertencia de límite de 5 UVT ($235.325 COP) para control interno
-        if (total > 235325) {
+        // Advertencia de límite de UVT configurada (por defecto 5 UVT) para control interno
+        Configuracion config = Configuracion.cargar();
+        double topeUvtCop = config.getTopeUvtCop();
+        if (total > topeUvtCop) {
             Alert alertUvt = new Alert(Alert.AlertType.WARNING);
             alertUvt.setTitle("Límite de Operación Superado");
-            alertUvt.setHeaderText("Operación supera las 5 UVT ($235.325 COP)");
+            alertUvt.setHeaderText("Operación supera las " + config.getUvtTope()
+                    + " UVT ($" + String.format("%,.0f", topeUvtCop) + " COP)");
             alertUvt.setContentText("El monto total ($" + String.format("%,.0f", total)
                     + ") supera el límite legal establecido por la DIAN para documentos equivalentes o internos.\n\nSe recomienda emitir Factura Electrónica de Venta oficial.");
             alertUvt.initOwner(stage);

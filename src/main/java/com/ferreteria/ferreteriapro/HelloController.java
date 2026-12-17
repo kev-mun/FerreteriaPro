@@ -165,6 +165,7 @@ public class HelloController {
             cargarDatos();
             configurarBuscador();
             configurarCalculosAutomaticos();
+            aplicarValoresPorDefectoFormulario();
             configurarComboGestion();
             configurarColumnasProveedores();
             actualizarListaProveedores();
@@ -326,10 +327,14 @@ public class HelloController {
             n_codigo.setText("HM-001");
         }
         n_codigo.setEditable(false);
+        Configuracion config = Configuracion.cargar();
+        String gananciaDef = formatConfigDecimal(config.getGananciaDefecto());
+        String ivaDef = formatConfigDecimal(config.getIvaDefecto());
+
         TextField n_nombre = new TextField();
         TextField n_costo = new TextField("0");
-        TextField n_ganancia = new TextField("30");
-        TextField n_iva = new TextField("19");
+        TextField n_ganancia = new TextField(gananciaDef);
+        TextField n_iva = new TextField(ivaDef);
         TextField n_venta = new TextField("0");
         n_venta.setEditable(false);
         TextField n_stock = new TextField("0");
@@ -340,7 +345,7 @@ public class HelloController {
         Runnable calcular = () -> {
             try {
                 double c = parseMoney(n_costo.getText());
-                double g = parseMoney(n_ganancia.getText().isEmpty() ? "30" : n_ganancia.getText());
+                double g = parseMoney(n_ganancia.getText().isEmpty() ? gananciaDef : n_ganancia.getText());
                 double i = parseMoney(n_iva.getText().isEmpty() ? "0" : n_iva.getText());
                 double v = c * (1 + g / 100) * (1 + i / 100);
                 n_venta.setText(String.format("%.0f", v));
@@ -441,8 +446,9 @@ public class HelloController {
     private void calcularPrecioVenta() {
         try {
             double costo = parseMoney(txtPrecioCompra.getText());
+            String gananciaDef = formatConfigDecimal(Configuracion.cargar().getGananciaDefecto());
             double gananciaPerc = parseMoney(
-                    txtPorcentajeGanancia.getText().isEmpty() ? "30" : txtPorcentajeGanancia.getText());
+                    txtPorcentajeGanancia.getText().isEmpty() ? gananciaDef : txtPorcentajeGanancia.getText());
             double ivaPerc = parseMoney(txtPorcentajeIva.getText().isEmpty() ? "0" : txtPorcentajeIva.getText());
 
             double subtotal = costo * (1 + gananciaPerc / 100);
@@ -452,6 +458,20 @@ public class HelloController {
         } catch (Exception ignored) {
             // No hacemos nada si el formato aún no es válido mientras el usuario escribe
         }
+    }
+
+    private void aplicarValoresPorDefectoFormulario() {
+        Configuracion config = Configuracion.cargar();
+        if (txtPorcentajeGanancia != null) {
+            txtPorcentajeGanancia.setText(formatConfigDecimal(config.getGananciaDefecto()));
+        }
+        if (txtPorcentajeIva != null) {
+            txtPorcentajeIva.setText(formatConfigDecimal(config.getIvaDefecto()));
+        }
+    }
+
+    private String formatConfigDecimal(double val) {
+        return val == Math.rint(val) ? String.format("%.0f", val) : String.valueOf(val);
     }
 
     @FXML
@@ -808,9 +828,9 @@ public class HelloController {
     }
 
     private void verificarStockBajo() {
-        // Filtrar productos con stock < 5
+        int umbral = Configuracion.cargar().getUmbralStockBajo();
         List<Producto> bajos = listaProductos.stream()
-                .filter(p -> p.getStock() < 5)
+                .filter(p -> p.getStock() < umbral)
                 .toList();
 
         Platform.runLater(() -> {
@@ -984,11 +1004,12 @@ public class HelloController {
         });
 
         tablaProductos.setRowFactory(tv -> {
+            int umbral = Configuracion.cargar().getUmbralStockBajo();
             TableRow<Producto> row = new TableRow<>() {
                 @Override
                 protected void updateItem(Producto item, boolean empty) {
                     super.updateItem(item, empty);
-                    if (item != null && !empty && item.getStock() < 5)
+                    if (item != null && !empty && item.getStock() < umbral)
                         setStyle("-fx-background-color: #ffcccc; -fx-font-weight: bold;");
                     else
                         setStyle("");

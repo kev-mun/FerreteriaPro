@@ -1,6 +1,7 @@
 package com.ferreteria.ferreteriapro.service;
 
 import com.ferreteria.ferreteriapro.AppPaths;
+import com.ferreteria.ferreteriapro.Configuracion;
 import com.ferreteria.ferreteriapro.DatabaseConnection;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
@@ -8,9 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -20,7 +18,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Properties;
 
 public class BackupService {
 
@@ -28,11 +25,6 @@ public class BackupService {
 
     private static final String NOMBRE_CARPETA_DRIVE = "drive";
     private static final String NOMBRE_CARPETA_PENDIENTES = "pendientes_usb";
-
-    private static final String PROP_USB_RUTA = "backup.usb.ruta";
-    private static final String PROP_RETENCION = "backup.retencion";
-    private static final String DEFAULT_CARPETA_USB = "E:/BackupsFerreteria";
-    private static final int DEFAULT_RETENCION = 30;
 
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
@@ -79,41 +71,8 @@ public class BackupService {
     }
 
     public ConfigBackup cargarConfiguracion() {
-        File configFile = AppPaths.getConfigFile();
-        Properties props = new Properties();
-
-        if (configFile.exists()) {
-            try (FileInputStream fis = new FileInputStream(configFile)) {
-                props.load(fis);
-            } catch (IOException e) {
-                log.warn("No se pudo leer config.properties, usando valores por defecto", e);
-            }
-        } else {
-            props.setProperty(PROP_USB_RUTA, DEFAULT_CARPETA_USB);
-            props.setProperty(PROP_RETENCION, String.valueOf(DEFAULT_RETENCION));
-            try (FileOutputStream fos = new FileOutputStream(configFile)) {
-                props.store(fos, "Configuracion de FerreteriaPro");
-            } catch (IOException e) {
-                log.warn("No se pudo crear config.properties por defecto", e);
-            }
-        }
-
-        String rutaUsb = props.getProperty(PROP_USB_RUTA, DEFAULT_CARPETA_USB);
-        if (rutaUsb == null || rutaUsb.isBlank()) {
-            rutaUsb = DEFAULT_CARPETA_USB;
-        }
-
-        int retencion = DEFAULT_RETENCION;
-        String retStr = props.getProperty(PROP_RETENCION, String.valueOf(DEFAULT_RETENCION));
-        try {
-            int parsed = Integer.parseInt(retStr.trim());
-            if (parsed > 0) {
-                retencion = parsed;
-            }
-        } catch (NumberFormatException ignored) {
-        }
-
-        return new ConfigBackup(rutaUsb.trim(), retencion);
+        Configuracion config = Configuracion.cargar();
+        return new ConfigBackup(config.getRutaUsb(), config.getRetencionRespaldos());
     }
 
     /**
