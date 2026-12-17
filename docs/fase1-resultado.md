@@ -15,6 +15,19 @@ Este documento registra el avance por tramos en la rama `fase1-base-solida` a pa
 
 ### Verificación del Tramo 1A
 - Ejecutado `$env:JAVA_HOME = "C:\Program Files\Java\jdk-26"; .\mvnw.cmd clean test`: **`BUILD SUCCESS`** (**27 pruebas ejecutadas**, **0 fallos**, **0 errores**, **0 omitidas**).
+- Nota: en corrección posterior (`fea2d28`) se retiró UVT de `Configuracion`/`config.properties` y se restauró la alerta de 5 UVT en `VentaFlotanteController`.
+- La base de datos `ferreteria_nueva.db` de la raíz y `%APPDATA%` no fueron modificadas por las pruebas.
+
+---
+
+## Tramo 1B — Completado
+
+| Cambio | Estado | Commit | Descripción | Prueba JUnit 5 |
+|---|---|---|---|---|
+| **Migrador versionado de esquema** | Hecho | `36bf75b` | Clase `Migrador` propia (en lugar de Flyway por compatibilidad JPMS con `module-info.java`) con tabla `schema_version` y scripts en `src/main/resources/db/migration/` (`migrations.txt`, `V001__baseline.sql` con las 12 tablas actuales y `V002__columnas_legacy.sql` con tablas auxiliares y columnas históricas mediante `-- @if_column_missing`). Detecta BD existente (`productos` sin `schema_version`) y registra `V001` sin reejecutarla; en BD nueva ejecuta `V001` y `V002`. Crea respaldo automático con `VACUUM INTO` en `%APPDATA%\FerreteriaPro\backups\pre-migracion\` (`AppPaths.getPreMigracionBackupsDir()`) cuando la BD tiene datos, ejecuta cada migración en transacción única con rollback ante fallo y muestra alerta crítica al usuario desde `HelloApplication`. Eliminados los bloques `ALTER TABLE` en `try/catch` de `DatabaseConnection`, `VentaDAO` y `CierreCajaDAO`, manteniendo semillas `INSERT OR IGNORE` de `proveedores` y `usuarios`. | `MigradorTest` (3 pruebas: BD vacía, BD antigua con datos sin columnas `ALTER`, migración fallida con rollback y respaldo previo) |
+
+### Verificación del Tramo 1B
+- Ejecutado `$env:JAVA_HOME = "C:\Program Files\Java\jdk-26"; .\mvnw.cmd clean test`: **`BUILD SUCCESS`** (**30 pruebas ejecutadas**, **0 fallos**, **0 errores**, **0 omitidas**).
 - La base de datos `ferreteria_nueva.db` de la raíz y `%APPDATA%` no fueron modificadas por las pruebas.
 
 ---
